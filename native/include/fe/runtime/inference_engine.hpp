@@ -63,6 +63,9 @@ struct BarData {
     FeFloat spot_taker_buy_quote_volume = std::numeric_limits<FeFloat>::quiet_NaN();
     FeFloat spot_ret = std::numeric_limits<FeFloat>::quiet_NaN();
     FeFloat spot_px_scale = std::numeric_limits<FeFloat>::quiet_NaN();
+    FeFloat funding_rate = std::numeric_limits<FeFloat>::quiet_NaN();
+    FeFloat funding_interval_hours = std::numeric_limits<FeFloat>::quiet_NaN();
+    FeFloat funding_rate_8h = std::numeric_limits<FeFloat>::quiet_NaN();
 };
 
 // ── ThreadPool — lightweight fixed-size pool ──────────────────
@@ -187,7 +190,10 @@ public:
                   FeFloat spot_trade_count = kNaN,
                   FeFloat spot_taker_buy_volume = kNaN,
                   FeFloat spot_taker_buy_quote_volume = kNaN,
-                  FeFloat spot_ret = kNaN, FeFloat spot_px_scale = kNaN) {
+                  FeFloat spot_ret = kNaN, FeFloat spot_px_scale = kNaN,
+                  FeFloat funding_rate = kNaN,
+                  FeFloat funding_interval_hours = kNaN,
+                  FeFloat funding_rate_8h = kNaN) {
         auto it = runners_.find(symbol);
         if (it == runners_.end())
             throw std::runtime_error("Symbol not registered: " + symbol);
@@ -196,7 +202,8 @@ public:
                              spot_open, spot_high, spot_low, spot_close,
                              spot_volume, spot_quote_volume, spot_trade_count,
                              spot_taker_buy_volume, spot_taker_buy_quote_volume,
-                             spot_ret, spot_px_scale);
+                             spot_ret, spot_px_scale,
+                             funding_rate, funding_interval_hours, funding_rate_8h);
     }
 
     // ── Batch push (parallel via thread pool) ────────────────
@@ -227,7 +234,8 @@ public:
                                  b.spot_open, b.spot_high, b.spot_low, b.spot_close,
                                  b.spot_volume, b.spot_quote_volume, b.spot_trade_count,
                                  b.spot_taker_buy_volume, b.spot_taker_buy_quote_volume,
-                                 b.spot_ret, b.spot_px_scale);
+                                 b.spot_ret, b.spot_px_scale,
+                                 b.funding_rate, b.funding_interval_hours, b.funding_rate_8h);
                 if (barrier->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
                     std::lock_guard<std::mutex> lk(barrier->mtx);
                     barrier->cv.notify_one();

@@ -43,14 +43,18 @@ public:
                   FeFloat spot_trade_count = kNaN,
                   FeFloat spot_taker_buy_volume = kNaN,
                   FeFloat spot_taker_buy_quote_volume = kNaN,
-                  FeFloat spot_ret = kNaN, FeFloat spot_px_scale = kNaN) {
+                  FeFloat spot_ret = kNaN, FeFloat spot_px_scale = kNaN,
+                  FeFloat funding_rate = kNaN,
+                  FeFloat funding_interval_hours = kNaN,
+                  FeFloat funding_rate_8h = kNaN) {
         for (std::size_t i = 0; i < graphs_.size(); ++i) {
             graphs_[i].push_bar(close, volume, open, high, low, ret,
                                 vwap, buy_vol, sell_vol,
                                 spot_open, spot_high, spot_low, spot_close,
                                 spot_volume, spot_quote_volume, spot_trade_count,
                                 spot_taker_buy_volume, spot_taker_buy_quote_volume,
-                                spot_ret, spot_px_scale);
+                                spot_ret, spot_px_scale,
+                                funding_rate, funding_interval_hours, funding_rate_8h);
             outputs_[i] = graphs_[i].output();
         }
         ++bars_pushed_;

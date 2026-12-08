@@ -3,7 +3,7 @@
 > 日期：2026-12-08
 > 这些名字可以直接写进 `FactorGraph.add_input(...)`。数值在每根 bar 推进 `BarData` 时确定。
 
-因子图只看见下面这 20 个输入。合约字段没有前缀，现货字段以 `spot_` 开头。现货只在 Binance 上有值。
+因子图只看见下面这 23 个输入。合约量价字段没有前缀，现货字段以 `spot_` 开头，资金费率字段以 `funding_` 开头。现货和资金费率只在 Binance 实盘上有值。
 
 一根 bar 里的成交记为 $(p_i, q_i, s_i)$：$p_i$ 是成交价，$q_i$ 是成交量，$s_i$ 是主动方向（`buy` 或 `sell`）。Binance `aggTrade` 里 `m = false` 记成 buy，`m = true` 记成 sell。桶内成交笔数为 $N$。
 
@@ -201,7 +201,31 @@ $$
 
 ---
 
-## 3. 现在还不是因子输入的量
+## 3. 资金费率字段
+
+只在 Binance 实盘上有值。来源是 Binance USD-M 永续全市场 `!markPrice@arr@1s` WebSocket（1 秒推送一次实时预测资金费率 `r`），启动时用 REST `/fapi/v1/premiumIndex` 预热初值、用 `/fapi/v1/fundingInfo` 拉取结算周期并在后台每 15 分钟刷新一次。
+
+资金费率是**状态量**（非流量）：每次 `ClockDriver` flush 时取本 bar 结束前的**最后可用值**，不做桶内平均，也不在 flush 时清空缓存；没有新推送时继续沿用上一拍的值。从未收到过该品种费率时，整组为 NaN。
+
+### `funding_rate`
+
+交易所发布的当前周期实时预测资金费率（无量纲小数，如 `0.0001` 表示 $0.01\%$）。直接取自 `!markPrice@arr@1s` 的 `r` 字段（启动预热阶段取 `/fapi/v1/premiumIndex` 的 `lastFundingRate`）。
+
+### `funding_interval_hours`
+
+该永续合约当前的资金费率结算周期（单位：小时，典型值为 `1`、`4` 或 `8`）。取自 `/fapi/v1/fundingInfo` 的 `fundingIntervalHours` 字段；尚未在 `fundingInfo` 中命中的新上市品种回退为默认值 `8.0`。
+
+### `funding_rate_8h`
+
+统一折算到 8 小时基准的资金费率，用于跨品种横截面因子比较（消除 1h / 4h / 8h 结算周期差异）：
+
+$$
+\mathrm{funding\_rate\_8h} = \mathrm{funding\_rate} \times \frac{8}{\mathrm{funding\_interval\_hours}}
+$$
+
+---
+
+## 4. 现在还不是因子输入的量
 
 这些在行情里算过，或交易所 K 线里有，但 `add_input` 还不认。
 

@@ -290,3 +290,75 @@ class TestBinanceTradesRuntimeLoop:
         assert debug["spot_taker_buy_quote_volume"] == pytest.approx(0.009)
         assert debug["spot_px_scale"] == pytest.approx(1000.0)
         assert debug["spot_ret"] == pytest.approx(0.000016 / 0.000015 - 1.0)
+
+    def test_funding_fields_reach_bar_data_tuple_and_structured(self):
+        engine = Engine(
+            symbols=["BTC-USDT", "SOL-USDT"],
+            mode="live",
+            exchange="binance",
+            data_source="trades",
+            data_freq="1s",
+            factor_group="okx_perp_trades",
+            num_threads=1,
+        )
+        assert engine._funding_worker is not None
+        assert engine.funding_stats["symbols"] == 2
+
+        engine._stop_event.clear()
+        thread = threading.Thread(target=engine._runtime_loop, daemon=True)
+        thread.start()
+        try:
+            bars = {
+                "BTC-USDT": np.array([1000.0, 97000, 97100, 96900, 97050, 10.0, float("nan"), float("nan")]),
+                "SOL-USDT": np.array([1000.0, 170, 171, 169, 170.5, 50.0, float("nan"), float("nan")]),
+            }
+            funding_tuple = {
+                "BTC-USDT": {
+                    "funding_rate": 0.0001,
+                    "funding_interval_hours": 8.0,
+                    "funding_rate_8h": 0.0001,
+                },
+                "SOL-USDT": {
+                    "funding_rate": 0.00015,
+                    "funding_interval_hours": 4.0,
+                    "funding_rate_8h": 0.0003,
+                },
+            }
+            # 1) 4-tuple payload
+            engine._bar_queue.put((bars, None, None, funding_tuple))
+            time.sleep(0.25)
+
+            debug1 = engine.last_bar_debug["bars"]
+            assert debug1["BTC-USDT"]["funding_rate"] == pytest.approx(0.0001, rel=1e-5)
+            assert debug1["BTC-USDT"]["funding_interval_hours"] == pytest.approx(8.0)
+            assert debug1["BTC-USDT"]["funding_rate_8h"] == pytest.approx(0.0001, rel=1e-5)
+            assert debug1["SOL-USDT"]["funding_rate"] == pytest.approx(0.00015, rel=1e-5)
+            assert debug1["SOL-USDT"]["funding_interval_hours"] == pytest.approx(4.0)
+            assert debug1["SOL-USDT"]["funding_rate_8h"] == pytest.approx(0.0003, rel=1e-5)
+
+            # 2) Structured dict payload
+            engine._bar_queue.put({
+                "type": "bars",
+                "bars": bars,
+                "trades": None,
+                "spot": None,
+                "funding": {
+                    "BTC-USDT": {
+                        "funding_rate": -0.0002,
+                        "funding_interval_hours": 8.0,
+                        "funding_rate_8h": -0.0002,
+                    },
+                },
+                "bucket_ts_ms": 2000,
+                "symbol_version": "v1",
+                "active_symbols": {"BTC-USDT", "SOL-USDT"},
+            })
+            time.sleep(0.25)
+        finally:
+            engine._stop_event.set()
+            thread.join(timeout=3)
+
+        debug2 = engine.last_bar_debug["bars"]
+        assert debug2["BTC-USDT"]["funding_rate"] == pytest.approx(-0.0002, rel=1e-5)
+        assert debug2["BTC-USDT"]["funding_rate_8h"] == pytest.approx(-0.0002, rel=1e-5)
+        assert math.isnan(debug2["SOL-USDT"]["funding_rate"])

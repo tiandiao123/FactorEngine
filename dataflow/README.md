@@ -25,6 +25,10 @@ It also owns the dataflow-side pieces of **dynamic symbol universe rebalance**:
 │  binance-spot thread                                                │
 │    spot WS (aggTrade) → BinanceSpotTradesCollector                  │
 │    → per-perp TradesAccumulator                                     │
+│                                                                     │
+│  binance-funding thread                                             │
+│    USD-M WS (!markPrice@arr@1s) + REST (premiumIndex, fundingInfo)  │
+│    → BinanceFundingCollector → in-memory last-value & 8h norm cache │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │
                          ClockDriver
@@ -80,6 +84,7 @@ dataflow/
 │   ├── binance.py               #   futures + spot endpoints, interval map, symbol conversion
 │   ├── futures_kline/           #   USD-M futures kline (≥1m): collector → adapter → worker
 │   ├── futures_trades/          #   USD-M futures aggTrade: collector → worker
+│   ├── futures_funding/         #   USD-M funding rate (!markPrice@arr@1s + 8h norm): collector → worker
 │   └── spot_trades/             #   spot aggTrade keyed by perp: spot_map, collector → worker
 │
 ├── universe/                    # ── dynamic symbol universe control plane ──
@@ -104,7 +109,7 @@ Abstract base class for all WebSocket collectors. Provides:
 - Auto-reconnect loop with exponential backoff
 - Subclass contract: implement `_connect_and_listen(session, symbols)`
 
-`BinanceKlineCollector`, `BinanceTradesCollector`, and `BinanceSpotTradesCollector` inherit from `BaseCollector`.
+`BinanceKlineCollector`, `BinanceTradesCollector`, `BinanceFundingCollector`, and `BinanceSpotTradesCollector` inherit from `BaseCollector`.
 
 ### ClockDriver (`clock_driver.py`)
 
@@ -253,6 +258,7 @@ Thread-safe rolling cache backed by numpy arrays. Used for `engine.get_data()` d
 |--------|-------------|---------|---------------|
 | Kline | `wss://fstream.binance.com/market/ws` | `kline_1m`, `kline_5m`, … | 1 minute |
 | Trades | `wss://fstream.binance.com/market/ws` | `aggTrade` | real-time |
+| Funding | `wss://fstream.binance.com/market/ws` | `!markPrice@arr@1s` | 1 second (all-market) |
 
 - **No 1-second klines** — trades-only mode (`data_source="trades"`) is the primary path for sub-minute frequencies
 - Production WS requires the `/market` route prefix (2026 routing upgrade)

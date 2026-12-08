@@ -24,6 +24,10 @@ SPOT_EXCHANGE_INFO_URL = f"{BINANCE_SPOT_REST}/api/v3/exchangeInfo"
 MAX_STREAMS_PER_CONN = 200
 SUBS_BATCH_SIZE = 50
 
+# All-market mark price & funding rate stream names.
+BINANCE_FUNDING_STREAM_1S = "!markPrice@arr@1s"
+BINANCE_FUNDING_STREAM_3S = "!markPrice@arr"
+
 SECONDS_TO_BINANCE_INTERVAL: dict[int, str] = {
     60: "1m",
     180: "3m",
@@ -77,6 +81,11 @@ def build_combined_stream_url(
 def get_ws_single_url(*, testnet: bool = False) -> str:
     """Get the single-stream WS base URL."""
     return BINANCE_TESTNET_WS_SINGLE if testnet else BINANCE_FSTREAM_WS_SINGLE
+
+
+def get_rest_url(*, testnet: bool = False) -> str:
+    """Get the Binance Futures REST base URL."""
+    return BINANCE_TESTNET_REST if testnet else BINANCE_FSTREAM_REST
 
 
 def now_ms() -> int:

@@ -72,7 +72,7 @@ Trades engines also support `trade_time_mode="exchange_time"` for trades-only li
 |------|------|
 | **`dataflow/`** | Market data collection & aggregation. See [`dataflow/README.md`](dataflow/README.md) for full architecture. |
 | **`dataflow/clock_driver.py`** | Unified wall-clock flush & aggregation orchestrator; `register(name, worker)` + `_aggregate()` → `bar_queue`. |
-| **`dataflow/feeds/`** | Binance WS collectors, adapters, and workers: `base.py`, `binance.py`, `futures_kline/`, `futures_trades/`, `spot_trades/`. |
+| **`dataflow/feeds/`** | Binance WS collectors, adapters, and workers: `base.py`, `binance.py`, `futures_kline/`, `futures_trades/`, `futures_funding/`, `spot_trades/`. |
 | **`dataflow/aggregators/`** | Protocol-agnostic in-memory state: `kline.py` (`KlinePublisher`), `trades.py` (`TradesAccumulator`), `cache.py` (`BarCache`). |
 | **`dataflow/universe/`** | Dynamic symbol universe fetching, filtering, and diff staging/commit. |
 | **`dataflow/audit/`** | Optional aggregate audit logging: ClockDriver aggregate bars → async JSONL writer with flush and rotation controls. |
@@ -369,7 +369,7 @@ FactorEngine/
 ├── dataflow/
 │   ├── clock_driver.py           # unified flush & aggregation orchestrator
 │   ├── aggregators/              # kline.py (KlinePublisher), trades.py (TradesAccumulator), cache.py
-│   ├── feeds/                    # base.py, binance.py, futures_kline/, futures_trades/, spot_trades/
+│   ├── feeds/                    # base.py, binance.py, futures_kline/, futures_trades/, futures_funding/, spot_trades/
 │   ├── universe/                 # dynamic symbol universe sources, filters, manager
 │   └── audit/                    # aggregate audit schema/config/writer
 ├── factorengine/

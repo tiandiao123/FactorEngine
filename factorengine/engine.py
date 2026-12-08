@@ -7,9 +7,10 @@ get_factor_outputs() for pulling snapshots.
 Architecture (v4 — ClockDriver unified flush):
 
     [dataflow thread(s)]  — each worker collects data independently
-        binance-kline  → BinanceKlineWorker   (WS → adapter → publisher buffer)
-        binance-trades → BinanceTradesWorker  (WS → per-symbol accumulators)
-        binance-spot   → BinanceSpotTradesWorker (spot aggTrade, keyed by perp)
+        binance-kline   → BinanceKlineWorker      (WS → adapter → publisher buffer)
+        binance-trades  → BinanceTradesWorker     (WS → per-symbol accumulators)
+        binance-spot    → BinanceSpotTradesWorker (spot aggTrade, keyed by perp)
+        binance-funding → BinanceFundingWorker    (!markPrice@arr@1s, state + 8h norm)
 
     [clock-driver thread]  — unified flush & aggregation
         ClockDriver(freq=5s)
@@ -197,6 +198,7 @@ class Engine:
         self._kline_worker = None
         self._trades_worker = None
         self._spot_worker = None
+        self._funding_worker = None
         self._clock_driver = None
 
         if mode != "live":
@@ -247,8 +249,13 @@ class Engine:
             self._trades_worker.set_freq(self.data_freq_seconds)
 
         from dataflow.feeds.spot_trades.worker import BinanceSpotTradesWorker
+        from dataflow.feeds.futures_funding.worker import BinanceFundingWorker
 
         self._spot_worker = BinanceSpotTradesWorker(symbols=symbols)
+        self._funding_worker = BinanceFundingWorker(
+            symbols=symbols,
+            testnet=self._testnet,
+        )
 
         # ── ClockDriver: unified flush & aggregation ──
         if self._bar_queue is not None or self._audit is not None:
@@ -276,6 +283,8 @@ class Engine:
                 self._clock_driver.register("trades", self._trades_worker)
             if self._spot_worker is not None:
                 self._clock_driver.register("spot", self._spot_worker)
+            if self._funding_worker is not None:
+                self._clock_driver.register("funding", self._funding_worker)
         else:
             logger.info(
                 "Live mode without factor_group/audit: ClockDriver not created "
@@ -402,6 +411,19 @@ class Engine:
                         if spot_close == spot_close:
                             self._prev_spot_closes[sym] = spot_close
 
+                funding_rate = nan
+                funding_interval_hours = nan
+                funding_rate_8h = nan
+                round_funding = payload_meta.get("funding")
+                if round_funding:
+                    funding = round_funding.get(sym)
+                    if funding:
+                        funding_rate = float(funding.get("funding_rate", nan))
+                        funding_interval_hours = float(
+                            funding.get("funding_interval_hours", nan)
+                        )
+                        funding_rate_8h = float(funding.get("funding_rate_8h", nan))
+
                 batch[sym] = rt.BarData(
                     close, volume, open_, high, low, ret,
                     vwap, buy_vol, sell_vol,
@@ -409,6 +431,7 @@ class Engine:
                     spot_volume, spot_quote_volume, spot_trade_count,
                     spot_taker_buy_volume, spot_taker_buy_quote_volume,
                     spot_ret, spot_px_scale,
+                    funding_rate, funding_interval_hours, funding_rate_8h,
                 )
 
             self._inference.push_bars(batch)
@@ -430,6 +453,9 @@ class Engine:
                         "spot_taker_buy_volume": bd.spot_taker_buy_volume,
                         "spot_taker_buy_quote_volume": bd.spot_taker_buy_quote_volume,
                         "spot_ret": bd.spot_ret, "spot_px_scale": bd.spot_px_scale,
+                        "funding_rate": bd.funding_rate,
+                        "funding_interval_hours": bd.funding_interval_hours,
+                        "funding_rate_8h": bd.funding_rate_8h,
                     }
                     for sym, bd in batch.items()
                 },
@@ -479,9 +505,17 @@ class Engine:
                     else None
                 ),
                 "spot": payload.get("spot"),
+                "funding": payload.get("funding"),
             }
             return payload.get("bars", {}), payload.get("trades"), meta
         if isinstance(payload, tuple):
+            if len(payload) == 4:
+                round_bars, round_trades, round_spot, round_funding = payload
+                return (
+                    round_bars,
+                    round_trades,
+                    {"spot": round_spot, "funding": round_funding},
+                )
             if len(payload) == 3:
                 round_bars, round_trades, round_spot = payload
                 return round_bars, round_trades, {"spot": round_spot}
@@ -594,6 +628,8 @@ class Engine:
             self._trades_worker.apply_symbol_diff(diff)
         if self._spot_worker is not None and hasattr(self._spot_worker, "apply_symbol_diff"):
             self._spot_worker.apply_symbol_diff(diff)
+        if self._funding_worker is not None and hasattr(self._funding_worker, "apply_symbol_diff"):
+            self._funding_worker.apply_symbol_diff(diff)
 
         self._write_symbol_diff_audit(diff, effective_from_ts_ms)
 
@@ -759,6 +795,8 @@ class Engine:
             self._trades_worker.start()
         if self._spot_worker is not None:
             self._spot_worker.start()
+        if self._funding_worker is not None:
+            self._funding_worker.start()
         if self._kline_worker is not None:
             self._kline_worker.start()
         if self._clock_driver is not None:
@@ -784,6 +822,8 @@ class Engine:
             self._clock_driver.stop()
         if self._kline_worker is not None:
             self._kline_worker.stop()
+        if self._funding_worker is not None:
+            self._funding_worker.stop()
         if self._spot_worker is not None:
             self._spot_worker.stop()
         if self._trades_worker is not None:
@@ -837,6 +877,20 @@ class Engine:
         """Live trades worker statistics (empty dict if not active)."""
         if self._trades_worker is not None:
             return self._trades_worker.stats()
+        return {}
+
+    @property
+    def spot_stats(self) -> dict[str, int]:
+        """Live spot worker statistics (empty dict if not active)."""
+        if self._spot_worker is not None:
+            return self._spot_worker.stats()
+        return {}
+
+    @property
+    def funding_stats(self) -> dict[str, int]:
+        """Live funding worker statistics (empty dict if not active)."""
+        if self._funding_worker is not None:
+            return self._funding_worker.stats()
         return {}
 
     @property

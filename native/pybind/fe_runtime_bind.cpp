@@ -33,6 +33,9 @@ PYBIND11_MODULE(fe_runtime, m) {
         .value("INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME", Op::INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME)
         .value("INPUT_SPOT_RET", Op::INPUT_SPOT_RET)
         .value("INPUT_SPOT_PX_SCALE", Op::INPUT_SPOT_PX_SCALE)
+        .value("INPUT_FUNDING_RATE", Op::INPUT_FUNDING_RATE)
+        .value("INPUT_FUNDING_INTERVAL_HOURS", Op::INPUT_FUNDING_INTERVAL_HOURS)
+        .value("INPUT_FUNDING_RATE_8H", Op::INPUT_FUNDING_RATE_8H)
         // P0 unary
         .value("NEG",    Op::NEG)
         .value("ABS",    Op::ABS)
@@ -143,7 +146,10 @@ PYBIND11_MODULE(fe_runtime, m) {
              py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
              py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
              py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
-             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
+             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_rate") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_interval_hours") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_rate_8h") = std::numeric_limits<float>::quiet_NaN())
         .def("ready",         &FactorGraph::ready)
         .def("output",        &FactorGraph::output)
         .def("raw_output",    &FactorGraph::raw_output)
@@ -177,7 +183,10 @@ PYBIND11_MODULE(fe_runtime, m) {
              py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
              py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
              py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
-             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
+             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_rate") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_interval_hours") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_rate_8h") = std::numeric_limits<float>::quiet_NaN())
         .def("symbol",       &SymbolRunner::symbol)
         .def("num_factors",  &SymbolRunner::num_factors)
         .def("bars_pushed",  &SymbolRunner::bars_pushed)
@@ -196,7 +205,8 @@ PYBIND11_MODULE(fe_runtime, m) {
                          float vw, float bv, float sv,
                          float so, float sh, float sl, float sc,
                          float svol, float sqv, float stc,
-                         float sbv, float sbq, float sret, float sscale) {
+                         float sbv, float sbq, float sret, float sscale,
+                         float fr, float fih, float fr8h) {
             BarData bar{c, v, o, h, l, r, vw, bv, sv};
             bar.spot_open = so;
             bar.spot_high = sh;
@@ -209,6 +219,9 @@ PYBIND11_MODULE(fe_runtime, m) {
             bar.spot_taker_buy_quote_volume = sbq;
             bar.spot_ret = sret;
             bar.spot_px_scale = sscale;
+            bar.funding_rate = fr;
+            bar.funding_interval_hours = fih;
+            bar.funding_rate_8h = fr8h;
             return bar;
         }), py::arg("close"),
             py::arg("volume")   = std::numeric_limits<float>::quiet_NaN(),
@@ -229,7 +242,10 @@ PYBIND11_MODULE(fe_runtime, m) {
             py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
             py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
             py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
-            py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
+            py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("funding_rate") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("funding_interval_hours") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("funding_rate_8h") = std::numeric_limits<float>::quiet_NaN())
         .def_readwrite("spot_open", &BarData::spot_open)
         .def_readwrite("spot_high", &BarData::spot_high)
         .def_readwrite("spot_low", &BarData::spot_low)
@@ -241,6 +257,9 @@ PYBIND11_MODULE(fe_runtime, m) {
         .def_readwrite("spot_taker_buy_quote_volume", &BarData::spot_taker_buy_quote_volume)
         .def_readwrite("spot_ret", &BarData::spot_ret)
         .def_readwrite("spot_px_scale", &BarData::spot_px_scale)
+        .def_readwrite("funding_rate", &BarData::funding_rate)
+        .def_readwrite("funding_interval_hours", &BarData::funding_interval_hours)
+        .def_readwrite("funding_rate_8h", &BarData::funding_rate_8h)
         .def_readwrite("close",    &BarData::close)
         .def_readwrite("volume",   &BarData::volume)
         .def_readwrite("open",     &BarData::open)
@@ -279,7 +298,10 @@ PYBIND11_MODULE(fe_runtime, m) {
              py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
              py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
              py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
-             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
+             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_rate") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_interval_hours") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("funding_rate_8h") = std::numeric_limits<float>::quiet_NaN())
         .def("push_bars", [](InferenceEngine& self,
                              const std::unordered_map<std::string, BarData>& bars) {
             py::gil_scoped_release release;
