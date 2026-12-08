@@ -180,6 +180,7 @@ class Engine:
         self._factor_registry = None
         self._signal_deque: deque[dict] = deque(maxlen=signal_buffer_size)
         self._prev_closes: dict[str, float] = {}
+        self._prev_spot_closes: dict[str, float] = {}
         self._bars_pushed = 0
         self._last_bar_debug: dict | None = None
         self._last_symbol_diff = None
@@ -209,6 +210,7 @@ class Engine:
         self._debug_cache = None
         self._kline_worker = None
         self._trades_worker = None
+        self._spot_worker = None
         self._clock_driver = None
         self._dataflow = None
 
@@ -306,6 +308,11 @@ class Engine:
                 )
             self._trades_worker.set_freq(self.data_freq_seconds)
 
+        if exchange == "binance":
+            from dataflow.binance.spot.worker import BinanceSpotTradesWorker
+
+            self._spot_worker = BinanceSpotTradesWorker(symbols=symbols)
+
         # ── ClockDriver: unified flush & aggregation ──
         if self._bar_queue is not None or self._audit is not None:
             from dataflow.clock_driver import ClockDriver
@@ -330,6 +337,8 @@ class Engine:
                 self._clock_driver.register("kline", self._kline_worker)
             if self._trades_worker is not None:
                 self._clock_driver.register("trades", self._trades_worker)
+            if self._spot_worker is not None:
+                self._clock_driver.register("spot", self._spot_worker)
         else:
             logger.info(
                 "Live mode without factor_group/audit: ClockDriver not created "
@@ -424,9 +433,45 @@ class Engine:
                         buy_vol = trades.get("buy_vol", nan)
                         sell_vol = trades.get("sell_vol", nan)
 
+                spot_open = spot_high = spot_low = spot_close = nan
+                spot_volume = spot_quote_volume = nan
+                spot_trade_count = nan
+                spot_taker_buy_volume = spot_taker_buy_quote_volume = nan
+                spot_ret = nan
+                spot_px_scale = nan
+                round_spot = payload_meta.get("spot")
+                if round_spot:
+                    spot = round_spot.get(sym)
+                    if spot:
+                        spot_open = float(spot.get("open", nan))
+                        spot_high = float(spot.get("high", nan))
+                        spot_low = float(spot.get("low", nan))
+                        spot_close = float(spot.get("close", nan))
+                        spot_volume = float(spot.get("volume", nan))
+                        spot_quote_volume = float(spot.get("quote_volume", nan))
+                        spot_trade_count = float(spot.get("trade_count", nan))
+                        spot_taker_buy_volume = float(spot.get("buy_vol", nan))
+                        spot_taker_buy_quote_volume = float(
+                            spot.get("taker_buy_quote_volume", nan)
+                        )
+                        spot_px_scale = float(spot.get("spot_px_scale", nan))
+                        prev_spot = self._prev_spot_closes.get(sym, spot_close)
+                        if spot_close != spot_close or prev_spot != prev_spot:
+                            spot_ret = 0.0
+                        elif prev_spot != 0:
+                            spot_ret = spot_close / prev_spot - 1.0
+                        else:
+                            spot_ret = 0.0
+                        if spot_close == spot_close:
+                            self._prev_spot_closes[sym] = spot_close
+
                 batch[sym] = rt.BarData(
                     close, volume, open_, high, low, ret,
                     vwap, buy_vol, sell_vol,
+                    spot_open, spot_high, spot_low, spot_close,
+                    spot_volume, spot_quote_volume, spot_trade_count,
+                    spot_taker_buy_volume, spot_taker_buy_quote_volume,
+                    spot_ret, spot_px_scale,
                 )
 
             self._inference.push_bars(batch)
@@ -440,6 +485,14 @@ class Engine:
                         "open": bd.open, "high": bd.high, "low": bd.low,
                         "close": bd.close, "volume": bd.volume, "ret": bd.ret,
                         "vwap": bd.vwap, "buy_vol": bd.buy_vol, "sell_vol": bd.sell_vol,
+                        "spot_open": bd.spot_open, "spot_high": bd.spot_high,
+                        "spot_low": bd.spot_low, "spot_close": bd.spot_close,
+                        "spot_volume": bd.spot_volume,
+                        "spot_quote_volume": bd.spot_quote_volume,
+                        "spot_trade_count": bd.spot_trade_count,
+                        "spot_taker_buy_volume": bd.spot_taker_buy_volume,
+                        "spot_taker_buy_quote_volume": bd.spot_taker_buy_quote_volume,
+                        "spot_ret": bd.spot_ret, "spot_px_scale": bd.spot_px_scale,
                     }
                     for sym, bd in batch.items()
                 },
@@ -488,9 +541,13 @@ class Engine:
                     if payload.get("active_symbols") is not None
                     else None
                 ),
+                "spot": payload.get("spot"),
             }
             return payload.get("bars", {}), payload.get("trades"), meta
         if isinstance(payload, tuple):
+            if len(payload) == 3:
+                round_bars, round_trades, round_spot = payload
+                return round_bars, round_trades, {"spot": round_spot}
             round_bars, round_trades = payload
             return round_bars, round_trades, {}
         return payload, None, {}
@@ -515,6 +572,7 @@ class Engine:
             ):
                 self._inference.remove_symbol(sym)
             self._prev_closes.pop(sym, None)
+            self._prev_spot_closes.pop(sym, None)
 
         for sym in sorted(diff.added):
             if (
@@ -597,6 +655,8 @@ class Engine:
 
         if self._trades_worker is not None and hasattr(self._trades_worker, "apply_symbol_diff"):
             self._trades_worker.apply_symbol_diff(diff)
+        if self._spot_worker is not None and hasattr(self._spot_worker, "apply_symbol_diff"):
+            self._spot_worker.apply_symbol_diff(diff)
 
         self._write_symbol_diff_audit(diff, effective_from_ts_ms)
 
@@ -761,6 +821,8 @@ class Engine:
         if self.mode == "live":
             if self._trades_worker is not None:
                 self._trades_worker.start()
+            if self._spot_worker is not None:
+                self._spot_worker.start()
             if self._kline_worker is not None:
                 self._kline_worker.start()
             if self._clock_driver is not None:
@@ -789,6 +851,8 @@ class Engine:
                 self._clock_driver.stop()
             if self._kline_worker is not None:
                 self._kline_worker.stop()
+            if self._spot_worker is not None:
+                self._spot_worker.stop()
             if self._trades_worker is not None:
                 self._trades_worker.stop()
         elif self._dataflow is not None:

@@ -181,12 +181,27 @@ class ClockDriver:
         now_ms = int(time.time() * 1000)
         raw: dict[str, Any] = {}
         for name, worker in self._workers.items():
+            if name == "spot":
+                continue
             try:
                 raw[name] = _call_worker_flush(worker, now_ms)
             except Exception:
                 logger.exception(
                     "ClockDriver: worker '%s' flush error (tick=%d)",
                     name, self._tick_count,
+                )
+
+        # Exchange-time trades return None until the bucket is ready.
+        # Leave spot accumulators untouched on those ticks.
+        trades_data = raw.get("trades") if "trades" in self._workers else True
+        spot_snaps = None
+        if trades_data is not None and "spot" in self._workers:
+            try:
+                spot_snaps = _call_worker_flush(self._workers["spot"], now_ms)
+            except Exception:
+                logger.exception(
+                    "ClockDriver: worker 'spot' flush error (tick=%d)",
+                    self._tick_count,
                 )
 
         symbol_version = (
@@ -212,6 +227,7 @@ class ClockDriver:
                 bucket_ts_ms,
                 symbol_version=symbol_version,
                 active_symbols=active_symbols,
+                spot=spot_snaps,
             )
             return
 
@@ -223,6 +239,7 @@ class ClockDriver:
             bucket_ts_ms,
             symbol_version=symbol_version,
             active_symbols=active_symbols,
+            spot=spot_snaps,
         )
 
     def _emit_round(
@@ -233,6 +250,7 @@ class ClockDriver:
         *,
         symbol_version: str | None = None,
         active_symbols: set[str] | frozenset[str] | None = None,
+        spot: dict[str, dict] | None = None,
     ) -> None:
         """Write one finalized round to audit, queue, and post-flush hook."""
         if merged_bars and self._audit is not None:
@@ -262,6 +280,7 @@ class ClockDriver:
                 bucket_ts_ms,
                 symbol_version=symbol_version,
                 active_symbols=active_symbols,
+                spot=spot,
             )
             try:
                 self._bar_queue.put(payload, block=False)
@@ -290,17 +309,24 @@ class ClockDriver:
         *,
         symbol_version: str | None = None,
         active_symbols: set[str] | frozenset[str] | None = None,
+        spot: dict[str, dict] | None = None,
     ) -> Any:
+        trades = merged_trades if merged_trades else None
         if not self._structured_payload:
-            return (merged_bars, merged_trades if merged_trades else None)
-        return {
+            if spot is None:
+                return (merged_bars, trades)
+            return (merged_bars, trades, spot)
+        payload = {
             "type": "bars",
             "bars": merged_bars,
-            "trades": merged_trades if merged_trades else None,
+            "trades": trades,
             "bucket_ts_ms": bucket_ts_ms,
             "symbol_version": symbol_version,
             "active_symbols": set(active_symbols or set(merged_bars)),
         }
+        if spot is not None:
+            payload["spot"] = spot
+        return payload
 
     def _aggregate(
         self, raw: dict[str, Any],

@@ -55,6 +55,7 @@ class TradesAccumulator:
         "_sum_v",
         "_buy_vol",
         "_sell_vol",
+        "_buy_quote",
         "_count",
         "_open",
         "_high",
@@ -69,6 +70,7 @@ class TradesAccumulator:
         self._sum_v: float = 0.0
         self._buy_vol: float = 0.0
         self._sell_vol: float = 0.0
+        self._buy_quote: float = 0.0
         self._count: int = 0
         self._open: float = math.nan
         self._high: float = -math.inf
@@ -95,6 +97,7 @@ class TradesAccumulator:
             self._sum_v += sz
             if side == "buy":
                 self._buy_vol += sz
+                self._buy_quote += px * sz
             elif side == "sell":
                 self._sell_vol += sz
             if self._count == 0:
@@ -151,11 +154,14 @@ class TradesAccumulator:
                 "low": ohlc[2],
                 "close": ohlc[3],
                 "volume": self._sum_v,
+                "quote_volume": self._sum_pv,
+                "taker_buy_quote_volume": self._buy_quote,
             }
             self._sum_pv = 0.0
             self._sum_v = 0.0
             self._buy_vol = 0.0
             self._sell_vol = 0.0
+            self._buy_quote = 0.0
             self._count = 0
             self._open = math.nan
             self._high = -math.inf
@@ -200,6 +206,8 @@ class TradeBucketSnapshot:
     first_receive_ts_ms: int | None
     last_receive_ts_ms: int | None
     is_complete: bool = True
+    quote_volume: float = 0.0
+    taker_buy_quote_volume: float = 0.0
 
     def to_dict(self) -> dict:
         """Return a dict compatible with the existing trades snapshot shape."""
@@ -216,6 +224,7 @@ class TradeBucket:
         "_sum_v",
         "_buy_vol",
         "_sell_vol",
+        "_buy_quote",
         "_count",
         "_open",
         "_high",
@@ -234,6 +243,7 @@ class TradeBucket:
         self._sum_v = 0.0
         self._buy_vol = 0.0
         self._sell_vol = 0.0
+        self._buy_quote = 0.0
         self._count = 0
         self._open = math.nan
         self._high = -math.inf
@@ -256,6 +266,7 @@ class TradeBucket:
         self._sum_v += sz
         if side == "buy":
             self._buy_vol += sz
+            self._buy_quote += px * sz
         elif side == "sell":
             self._sell_vol += sz
 
@@ -303,6 +314,8 @@ class TradeBucket:
             low=self._low,
             close=self._close,
             volume=self._sum_v,
+            quote_volume=self._sum_pv,
+            taker_buy_quote_volume=self._buy_quote,
             first_trade_ts_ms=self._first_trade_ts_ms,
             last_trade_ts_ms=self._last_trade_ts_ms,
             first_receive_ts_ms=self._first_receive_ts_ms,
@@ -497,6 +510,8 @@ class EventTimeTradesAccumulator:
             low=fill,
             close=fill,
             volume=0.0,
+            quote_volume=0.0,
+            taker_buy_quote_volume=0.0,
             first_trade_ts_ms=None,
             last_trade_ts_ms=None,
             first_receive_ts_ms=None,

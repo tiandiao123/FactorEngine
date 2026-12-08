@@ -248,3 +248,46 @@ class TestBinanceTradesRuntimeLoop:
         factors = engine.get_factor_outputs()
         for sym in symbols:
             assert sym in factors
+
+    def test_spot_aggtrade_fields_reach_bar_data(self):
+        engine = Engine(
+            symbols=["1000PEPE-USDT"],
+            mode="live",
+            exchange="binance",
+            data_source="trades",
+            data_freq="1s",
+            factor_group="okx_perp_trades",
+            num_threads=1,
+        )
+        sym = "1000PEPE-USDT"
+        engine._stop_event.clear()
+        thread = threading.Thread(target=engine._runtime_loop, daemon=True)
+        thread.start()
+        try:
+            bar = np.array([1000.0, 0.01, 0.02, 0.009, 0.015, 100.0, float("nan"), float("nan")])
+            spot = {
+                "open": 0.00001,
+                "high": 0.00002,
+                "low": 0.000009,
+                "close": 0.000015,
+                "volume": 1000.0,
+                "quote_volume": 0.015,
+                "trade_count": 4,
+                "buy_vol": 600.0,
+                "taker_buy_quote_volume": 0.009,
+                "spot_px_scale": 1000,
+            }
+            engine._bar_queue.put(({sym: bar}, None, {sym: spot}))
+            engine._bar_queue.put(({sym: bar}, None, {sym: dict(spot, close=0.000016)}))
+            time.sleep(0.4)
+        finally:
+            engine._stop_event.set()
+            thread.join(timeout=3)
+
+        debug = engine.last_bar_debug["bars"][sym]
+        assert debug["spot_close"] == pytest.approx(0.000016)
+        assert debug["spot_quote_volume"] == pytest.approx(0.015)
+        assert debug["spot_taker_buy_volume"] == pytest.approx(600.0)
+        assert debug["spot_taker_buy_quote_volume"] == pytest.approx(0.009)
+        assert debug["spot_px_scale"] == pytest.approx(1000.0)
+        assert debug["spot_ret"] == pytest.approx(0.000016 / 0.000015 - 1.0)

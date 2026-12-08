@@ -22,6 +22,17 @@ PYBIND11_MODULE(fe_runtime, m) {
         .value("INPUT_VWAP",    Op::INPUT_VWAP)
         .value("INPUT_BUY_VOL", Op::INPUT_BUY_VOL)
         .value("INPUT_SELL_VOL",Op::INPUT_SELL_VOL)
+        .value("INPUT_SPOT_OPEN", Op::INPUT_SPOT_OPEN)
+        .value("INPUT_SPOT_HIGH", Op::INPUT_SPOT_HIGH)
+        .value("INPUT_SPOT_LOW", Op::INPUT_SPOT_LOW)
+        .value("INPUT_SPOT_CLOSE", Op::INPUT_SPOT_CLOSE)
+        .value("INPUT_SPOT_VOLUME", Op::INPUT_SPOT_VOLUME)
+        .value("INPUT_SPOT_QUOTE_VOLUME", Op::INPUT_SPOT_QUOTE_VOLUME)
+        .value("INPUT_SPOT_TRADE_COUNT", Op::INPUT_SPOT_TRADE_COUNT)
+        .value("INPUT_SPOT_TAKER_BUY_VOLUME", Op::INPUT_SPOT_TAKER_BUY_VOLUME)
+        .value("INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME", Op::INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME)
+        .value("INPUT_SPOT_RET", Op::INPUT_SPOT_RET)
+        .value("INPUT_SPOT_PX_SCALE", Op::INPUT_SPOT_PX_SCALE)
         // P0 unary
         .value("NEG",    Op::NEG)
         .value("ABS",    Op::ABS)
@@ -121,7 +132,18 @@ PYBIND11_MODULE(fe_runtime, m) {
              py::arg("ret")      = std::numeric_limits<float>::quiet_NaN(),
              py::arg("vwap")     = std::numeric_limits<float>::quiet_NaN(),
              py::arg("buy_vol")  = std::numeric_limits<float>::quiet_NaN(),
-             py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN())
+             py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_open") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_high") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_low") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_close") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_trade_count") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
         .def("ready",         &FactorGraph::ready)
         .def("output",        &FactorGraph::output)
         .def("raw_output",    &FactorGraph::raw_output)
@@ -144,7 +166,18 @@ PYBIND11_MODULE(fe_runtime, m) {
              py::arg("ret")      = std::numeric_limits<float>::quiet_NaN(),
              py::arg("vwap")     = std::numeric_limits<float>::quiet_NaN(),
              py::arg("buy_vol")  = std::numeric_limits<float>::quiet_NaN(),
-             py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN())
+             py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_open") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_high") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_low") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_close") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_trade_count") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
         .def("symbol",       &SymbolRunner::symbol)
         .def("num_factors",  &SymbolRunner::num_factors)
         .def("bars_pushed",  &SymbolRunner::bars_pushed)
@@ -160,8 +193,23 @@ PYBIND11_MODULE(fe_runtime, m) {
     py::class_<BarData>(m, "BarData")
         .def(py::init<>())
         .def(py::init([](float c, float v, float o, float h, float l, float r,
-                         float vw, float bv, float sv) {
-            return BarData{c, v, o, h, l, r, vw, bv, sv};
+                         float vw, float bv, float sv,
+                         float so, float sh, float sl, float sc,
+                         float svol, float sqv, float stc,
+                         float sbv, float sbq, float sret, float sscale) {
+            BarData bar{c, v, o, h, l, r, vw, bv, sv};
+            bar.spot_open = so;
+            bar.spot_high = sh;
+            bar.spot_low = sl;
+            bar.spot_close = sc;
+            bar.spot_volume = svol;
+            bar.spot_quote_volume = sqv;
+            bar.spot_trade_count = stc;
+            bar.spot_taker_buy_volume = sbv;
+            bar.spot_taker_buy_quote_volume = sbq;
+            bar.spot_ret = sret;
+            bar.spot_px_scale = sscale;
+            return bar;
         }), py::arg("close"),
             py::arg("volume")   = std::numeric_limits<float>::quiet_NaN(),
             py::arg("open")     = std::numeric_limits<float>::quiet_NaN(),
@@ -170,7 +218,29 @@ PYBIND11_MODULE(fe_runtime, m) {
             py::arg("ret")      = std::numeric_limits<float>::quiet_NaN(),
             py::arg("vwap")     = std::numeric_limits<float>::quiet_NaN(),
             py::arg("buy_vol")  = std::numeric_limits<float>::quiet_NaN(),
-            py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN())
+            py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_open") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_high") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_low") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_close") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_volume") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_trade_count") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
+            py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
+        .def_readwrite("spot_open", &BarData::spot_open)
+        .def_readwrite("spot_high", &BarData::spot_high)
+        .def_readwrite("spot_low", &BarData::spot_low)
+        .def_readwrite("spot_close", &BarData::spot_close)
+        .def_readwrite("spot_volume", &BarData::spot_volume)
+        .def_readwrite("spot_quote_volume", &BarData::spot_quote_volume)
+        .def_readwrite("spot_trade_count", &BarData::spot_trade_count)
+        .def_readwrite("spot_taker_buy_volume", &BarData::spot_taker_buy_volume)
+        .def_readwrite("spot_taker_buy_quote_volume", &BarData::spot_taker_buy_quote_volume)
+        .def_readwrite("spot_ret", &BarData::spot_ret)
+        .def_readwrite("spot_px_scale", &BarData::spot_px_scale)
         .def_readwrite("close",    &BarData::close)
         .def_readwrite("volume",   &BarData::volume)
         .def_readwrite("open",     &BarData::open)
@@ -198,7 +268,18 @@ PYBIND11_MODULE(fe_runtime, m) {
              py::arg("ret")      = std::numeric_limits<float>::quiet_NaN(),
              py::arg("vwap")     = std::numeric_limits<float>::quiet_NaN(),
              py::arg("buy_vol")  = std::numeric_limits<float>::quiet_NaN(),
-             py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN())
+             py::arg("sell_vol") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_open") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_high") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_low") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_close") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_trade_count") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_taker_buy_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_taker_buy_quote_volume") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_ret") = std::numeric_limits<float>::quiet_NaN(),
+             py::arg("spot_px_scale") = std::numeric_limits<float>::quiet_NaN())
         .def("push_bars", [](InferenceEngine& self,
                              const std::unordered_map<std::string, BarData>& bars) {
             py::gil_scoped_release release;
