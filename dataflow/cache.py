@@ -1,8 +1,7 @@
 """Thread-safe array cache for bar data.
 
-This module lives at the dataflow top level so that both live (okx)
-and simulation sub-packages can share BarCache without depending on
-each other.
+This module lives at the dataflow top level so live workers can share
+BarCache without depending on each other.
 """
 
 from __future__ import annotations

@@ -12,8 +12,7 @@ from factorengine.engine import Engine
 def test_runtime_loop_handles_structured_bars_and_filters_active_symbols():
     engine = Engine(
         symbols=["BTC-USDT-SWAP", "ETH-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
+        mode="live",
         factor_group="okx_perp",
         num_threads=1,
     )
@@ -49,8 +48,7 @@ def test_runtime_loop_handles_structured_bars_and_filters_active_symbols():
 def test_runtime_loop_consumes_symbol_diff_control_message_before_next_bar():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
+        mode="live",
         factor_group="okx_perp",
         num_threads=1,
     )
@@ -85,8 +83,7 @@ def test_runtime_loop_consumes_symbol_diff_control_message_before_next_bar():
 def test_runtime_symbol_diff_physically_updates_cpp_runtime_symbols():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
+        mode="live",
         factor_group="okx_perp",
         num_threads=1,
         enable_dynamic_symbols=True,
@@ -132,8 +129,7 @@ def test_runtime_symbol_diff_physically_updates_cpp_runtime_symbols():
 def test_engine_exposes_symbol_status_and_ready_only_outputs():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
+        mode="live",
         factor_group="okx_perp",
         num_threads=1,
     )

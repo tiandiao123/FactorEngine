@@ -47,15 +47,6 @@ Usage (live trades-only — Binance Futures):
                     factor_group="okx_perp_trades", data_source="trades",
                     num_threads=4)
     engine.start()
-
-Usage (simulation with factors):
-    engine = Engine(symbols=["BTC-USDT-SWAP"], mode="simulation", sim_seed=42,
-                    factor_group="okx_perp", num_threads=4)
-    engine.start()
-    time.sleep(10)
-    factors  = engine.get_factor_outputs()
-    snapshot = engine.get_data()
-    engine.stop()
 """
 
 import logging
@@ -98,8 +89,6 @@ class Engine:
         pull_interval: str = "10s",
         bar_window_length: int = 1000,
         mode: str = "live",
-        sim_bar_interval: float | None = None,
-        sim_seed: int | None = None,
         factor_group: str | list[str] | None = None,
         num_threads: int = 4,
         signal_buffer_size: int = 3,
@@ -212,27 +201,10 @@ class Engine:
         self._trades_worker = None
         self._spot_worker = None
         self._clock_driver = None
-        self._dataflow = None
 
-        if mode == "live":
-            self._init_live(data_source, symbols, enable_debug_cache)
-        elif mode == "simulation":
-            from dataflow.simulation.manager import SimDataflowManager
-            self._dataflow = SimDataflowManager(
-                symbols=symbols,
-                bar_interval_seconds=sim_bar_interval if sim_bar_interval is not None else 1.0,
-                bar_window_length=bar_window_length,
-                seed=sim_seed,
-                bar_queue=self._bar_queue,
-            )
-            logger.info(
-                "Simulation mode: %d symbols, bar_interval=%.2fs, seed=%s",
-                len(symbols),
-                sim_bar_interval if sim_bar_interval is not None else 1.0,
-                sim_seed,
-            )
-        else:
-            raise ValueError(f"Unknown mode: {mode!r}. Use 'live' or 'simulation'.")
+        if mode != "live":
+            raise ValueError(f"Unknown mode: {mode!r}. Use 'live'.")
+        self._init_live(data_source, symbols, enable_debug_cache)
 
     def _init_live(self, data_source: str, symbols: list[str], enable_debug_cache: bool):
         """Wire up live mode workers and ClockDriver."""
@@ -818,17 +790,14 @@ class Engine:
             )
             self._runtime_thread.start()
 
-        if self.mode == "live":
-            if self._trades_worker is not None:
-                self._trades_worker.start()
-            if self._spot_worker is not None:
-                self._spot_worker.start()
-            if self._kline_worker is not None:
-                self._kline_worker.start()
-            if self._clock_driver is not None:
-                self._clock_driver.start()
-        elif self._dataflow is not None:
-            self._dataflow.start()
+        if self._trades_worker is not None:
+            self._trades_worker.start()
+        if self._spot_worker is not None:
+            self._spot_worker.start()
+        if self._kline_worker is not None:
+            self._kline_worker.start()
+        if self._clock_driver is not None:
+            self._clock_driver.start()
 
         logger.info(
             "Engine started: mode=%s, exchange=%s, %d symbols, data_freq=%s (%ds), "
@@ -846,17 +815,14 @@ class Engine:
             self._symbol_refresh_thread.join(timeout=5)
             self._symbol_refresh_thread = None
 
-        if self.mode == "live":
-            if self._clock_driver is not None:
-                self._clock_driver.stop()
-            if self._kline_worker is not None:
-                self._kline_worker.stop()
-            if self._spot_worker is not None:
-                self._spot_worker.stop()
-            if self._trades_worker is not None:
-                self._trades_worker.stop()
-        elif self._dataflow is not None:
-            self._dataflow.stop()
+        if self._clock_driver is not None:
+            self._clock_driver.stop()
+        if self._kline_worker is not None:
+            self._kline_worker.stop()
+        if self._spot_worker is not None:
+            self._spot_worker.stop()
+        if self._trades_worker is not None:
+            self._trades_worker.stop()
 
         if self._runtime_thread is not None:
             self._stop_event.set()
@@ -867,30 +833,21 @@ class Engine:
         logger.info("Engine stopped")
 
     def get_data(self, symbols: list[str] | None = None) -> dict[str, np.ndarray]:
-        """Get a snapshot of the bar cache (debug / monitoring only).
-
-        In live mode this reads from the optional debug cache.
-        In simulation mode this reads from the SimDataflowManager bar cache.
+        """Get a snapshot of the debug bar cache.
 
         Returns:
             {symbol: ndarray of shape (N, 8)} where columns are
             [ts, open, high, low, close, vol, vol_ccy, vol_ccy_quote].
         """
-        if self.mode == "live":
-            if self._debug_cache is None:
-                return {}
-            return self._debug_cache.snapshot(symbols)
-        if self._dataflow is not None:
-            return self._dataflow.get_bar_snapshot(symbols)
-        return {}
+        if self._debug_cache is None:
+            return {}
+        return self._debug_cache.snapshot(symbols)
 
     @property
     def bar_count(self) -> int:
-        """Total number of bars produced by the dataflow layer."""
+        """Total number of bars produced by the kline worker."""
         if self._kline_worker is not None:
             return self._kline_worker.bar_count
-        if self._dataflow is not None:
-            return self._dataflow.bar_count
         return 0
 
     @property
@@ -905,7 +862,7 @@ class Engine:
 
     @property
     def kline_stats(self) -> dict[str, int]:
-        """Live kline worker statistics (empty dict in simulation mode)."""
+        """Live kline worker statistics (empty dict if kline is not active)."""
         if self._kline_worker is not None:
             return self._kline_worker.stats()
         return {}

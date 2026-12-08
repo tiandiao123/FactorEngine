@@ -106,7 +106,6 @@ This is the market-data side of the system. See [`dataflow/README.md`](../datafl
   - `binance/common.py`: endpoints (production requires `/market` route), symbol mapping (`BTC-USDT` ↔ `btcusdt`).
   - `binance/kline/`: collector → adapter → worker. Minimum kline interval: 1 minute.
   - `binance/trades/`: collector (aggTrade) → worker.
-- `simulation/`: synthetic bar generation for local testing and runtime demos.
 - `cache.py`: thread-safe rolling cache backed by numpy arrays.
 
 This layer is responsible for producing structured numeric data, not for factor math.
@@ -128,7 +127,6 @@ Runnable demos:
 - `staticSymbols/engine_rt_live.py`: live mode connecting to OKX, streaming kline data, computing 70 factors for 3 symbols in real-time.
 - `staticSymbols/engine_rt_trades.py`: live OKX trades-only mode, computing 53 trades factors for 20 symbols.
 - `staticSymbols/engine_rt_binance_trades.py`: live **Binance Futures** trades-only mode, picks the top 200 USDT-M perpetuals by 24h quote volume at startup, computes 53 trades factors, and enables aggregate audit logging.
-- `staticSymbols/engine_rt_simulation.py`: simulation mode with synthetic data, useful for testing and debugging.
 - `dynanmicSymbols/engine_rt_binance_dynamic_symbols.py`: Binance dynamic symbol universe demo.
 - `dynanmicSymbols/engine_rt_okx_dynamic_symbols.py`: OKX dynamic symbol universe demo.
 - `timeBuckets/engine_rt_binance_exchange_time.py`: Binance static-symbol exchange-time trades bucket demo.
@@ -174,12 +172,11 @@ This is the public entry point.
 
 What it owns:
 
-- mode selection: live or simulation
+- live dataflow wiring
 - **exchange selection**: `"okx"` (default) or `"binance"`
 - construction of the proper dataflow workers based on `exchange` + `data_source`:
   - OKX: `KlineWorker`, `TradesWorker`
   - Binance: `BinanceKlineWorker`, `BinanceTradesWorker`
-  - Simulation: `SimDataflowManager`
 - `ClockDriver` creation and worker registration based on `data_source`
 - optional initialization of the C++ `InferenceEngine`
 - the queue between ClockDriver and runtime thread
@@ -343,19 +340,6 @@ Key design decisions:
 - Symbol conversion: `BTC-USDT` ↔ `btcusdt` (WS lowercase) / `BTCUSDT` (REST uppercase)
 - `is_buyer_maker` flag maps to buy/sell side (inverted from OKX convention)
 
-### `dataflow.simulation`
-
-This is the local test and demo backend.
-
-Important files:
-
-- `generator.py`: synthetic bar generator
-- `worker.py`: periodic simulation worker
-- `manager.py`: simulation-mode drop-in replacement for the live manager
-- `symbols.py`: default symbols and base-price helpers
-
-If you want to debug the engine without connecting to an exchange, start here.
-
 ## 7. The native modules
 
 ### `fe_ops`
@@ -423,15 +407,6 @@ Thread 5 (main / strategy):
   engine.clock_stats           → ClockDriver tick/drop counts
   engine.audit_stats           → audit queue/flush/drop/current-file state
 ```
-
-### Simulation mode
-
-1. `Engine` creates `SimDataflowManager`.
-2. `SimBarWorker` generates deterministic synthetic bars.
-3. Bars are written into `BarCache` and enqueued as complete rounds for inference.
-4. The runtime thread computes factors the same way as in live mode.
-
-That symmetry is why simulation mode is the easiest place to understand the full stack.
 
 ### Exchange-time trades mode
 
@@ -716,15 +691,6 @@ Because the responsibilities are different:
 - Python is good for I/O orchestration, registration, snapshots, tests, and developer ergonomics.
 - C++ is used for the hot loop where incremental rolling computations and graph execution must stay fast.
 
-### Live vs simulation: what's the same, what's different
-
-The factor inference thread (`_runtime_loop`) is identical in both modes. The only difference is how `bar_queue` gets filled:
-
-- **Live**: ClockDriver flushes registered workers → `_aggregate()` → `bar_queue`
-- **Simulation**: `SimBarWorker` (synthetic generator → cache → queue)
-
-This means any factor bug you find in simulation will also exist in live, and vice versa.
-
 ### Why audit logs only aggregate bars
 
 The current audit path is designed for low-overhead operational checks. It records the same aggregate bars that ClockDriver sends to the runtime, so it can verify time alignment, OHLCV shape, missing minutes, and large drift against external references.
@@ -757,14 +723,13 @@ Three reasons:
 
 After reading this tutorial, the most useful follow-up is usually one of these:
 
-1. Run `examples/engine/staticSymbols/engine_rt_simulation.py` and inspect `Engine.get_factor_outputs()`.
-2. Run `examples/engine/staticSymbols/engine_rt_live.py` to see real-time factor computation with live OKX data.
-3. Run `examples/engine/staticSymbols/engine_rt_binance_trades.py` to see real-time factor computation with live Binance Futures data.
-4. Run `examples/engine/staticSymbols/engine_rt_trades.py` to see OKX trades factors with the full ClockDriver pipeline.
-5. Run `examples/engine/timeBuckets/engine_rt_binance_exchange_time.py` to see exchange-time trades bucketing.
-6. Run `examples/engine/timeBuckets/engine_rt_okx_dynamic_exchange_time.py` to see dynamic symbols plus exchange-time bucketing on OKX.
-7. Open `factorengine/engine.py` and trace `Engine.start()` → `_init_live()` → ClockDriver wiring.
-8. Pick one factor group under `factorengine/factors/okx_perp/` and follow how it becomes a compiled `FactorGraph`.
-9. Read `docs/20260524/aggregate_audit_implementation.md` for the audit call flow.
-10. Run `examples/verifier/run.sh` or `examples/verifier/run_okx.sh` after you have a local audit file.
-11. Read `docs/20260504/binance_dataflow_design.md` for how multi-exchange support was added.
+1. Run `examples/engine/staticSymbols/engine_rt_live.py` to see real-time factor computation with live OKX data.
+2. Run `examples/engine/staticSymbols/engine_rt_binance_trades.py` to see real-time factor computation with live Binance Futures data.
+3. Run `examples/engine/staticSymbols/engine_rt_trades.py` to see OKX trades factors with the full ClockDriver pipeline.
+4. Run `examples/engine/timeBuckets/engine_rt_binance_exchange_time.py` to see exchange-time trades bucketing.
+5. Run `examples/engine/timeBuckets/engine_rt_okx_dynamic_exchange_time.py` to see dynamic symbols plus exchange-time bucketing on OKX.
+6. Open `factorengine/engine.py` and trace `Engine.start()` → `_init_live()` → ClockDriver wiring.
+7. Pick one factor group under `factorengine/factors/okx_perp/` and follow how it becomes a compiled `FactorGraph`.
+8. Read `docs/20260524/aggregate_audit_implementation.md` for the audit call flow.
+9. Run `examples/verifier/run.sh` or `examples/verifier/run_okx.sh` after you have a local audit file.
+10. Read `docs/20260504/binance_dataflow_design.md` for how multi-exchange support was added.

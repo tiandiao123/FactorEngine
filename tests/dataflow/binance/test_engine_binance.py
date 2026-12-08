@@ -23,8 +23,7 @@ class TestEngineExchangeParam:
     def test_default_exchange_is_okx(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
         )
         assert engine.exchange == "okx"
         engine.stop()
@@ -33,9 +32,10 @@ class TestEngineExchangeParam:
         for ex in ("okx", "binance"):
             engine = Engine(
                 symbols=["BTC-USDT"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 exchange=ex,
+                data_source="trades",
+                data_freq="1s",
             )
             assert engine.exchange == ex
             engine.stop()
@@ -44,8 +44,7 @@ class TestEngineExchangeParam:
         with pytest.raises(ValueError, match="Invalid exchange"):
             Engine(
                 symbols=["BTC-USDT"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 exchange="bybit",
             )
 

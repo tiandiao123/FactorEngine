@@ -5,7 +5,6 @@ Sub-packages:
     dataflow.trades       — exchange-agnostic trades components (TradesAccumulator)
     dataflow.okx          — OKX exchange streaming adapters
     dataflow.binance      — Binance Futures (USDT-M) streaming adapters
-    dataflow.simulation   — synthetic bar generator for offline dev
     dataflow.cache        — shared BarCache
     dataflow.base_collector — BaseCollector ABC with auto-reconnect
 """

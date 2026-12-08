@@ -35,8 +35,7 @@ class TestDataSourceParam:
     def test_default_is_kline(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
         )
         assert engine.data_source == "kline"
         engine.stop()
@@ -45,8 +44,7 @@ class TestDataSourceParam:
         for ds in ("kline", "trades", "kline_trades"):
             engine = Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 data_source=ds,
             )
             assert engine.data_source == ds
@@ -56,8 +54,7 @@ class TestDataSourceParam:
         with pytest.raises(ValueError, match="Invalid data_source"):
             Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 data_source="orderbook",
             )
 
@@ -65,8 +62,7 @@ class TestDataSourceParam:
         with pytest.raises(ValueError, match="Invalid trade_time_mode"):
             Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 trade_time_mode="event_time",
             )
 
@@ -74,8 +70,7 @@ class TestDataSourceParam:
         with pytest.raises(ValueError, match="allowed_lateness_ms"):
             Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 allowed_lateness_ms=-1,
             )
 
@@ -89,31 +84,10 @@ class TestDataSourceParam:
                 factor_group=["okx_perp", "okx_perp_trades"],
             )
 
-    def test_kline_backward_compat(self):
-        """data_source='kline' should behave exactly like before."""
-        engine = Engine(
-            symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_bar_interval=0.01,
-            sim_seed=42,
-            factor_group="okx_perp",
-            num_threads=1,
-            data_source="kline",
-        )
-        engine.start()
-        try:
-            time.sleep(0.5)
-            factors = engine.get_factor_outputs()
-            assert "BTC-USDT-SWAP" in factors
-            assert engine.bars_pushed > 0
-        finally:
-            engine.stop()
-
     def test_trades_stats_empty_for_kline(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
             data_source="kline",
         )
         assert engine.trades_stats == {}
@@ -147,8 +121,7 @@ class TestRuntimeLoopTradesUnpacking:
     def _make_engine_with_queue(self, factor_group="okx_perp"):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
             factor_group=factor_group,
             num_threads=1,
             data_source="kline",
@@ -228,8 +201,7 @@ class TestTradesFactorsEndToEnd:
         """Trades factors should produce non-NaN values when trades data is provided."""
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
             factor_group="okx_perp_trades",
             num_threads=1,
             data_source="kline_trades",
@@ -321,9 +293,7 @@ class TestMultiGroupEngine:
         """Engine(factor_group=[...]) should load both groups."""
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
-            sim_bar_interval=0.01,
+            mode="live",
             factor_group=["okx_perp", "okx_perp_trades"],
             num_threads=1,
             data_source="kline",
@@ -549,8 +519,7 @@ class TestEngineTradesOnlyMode:
         verify _runtime_loop processes them correctly."""
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
             factor_group="okx_perp_trades",
             num_threads=1,
             data_source="kline",
@@ -601,11 +570,10 @@ class TestEngineTradesOnlyMode:
 class TestClockStats:
     """Test Engine.clock_stats property."""
 
-    def test_clock_stats_empty_simulation(self):
+    def test_clock_stats_empty_without_factors(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
         )
         assert engine.clock_stats == {}
         engine.stop()

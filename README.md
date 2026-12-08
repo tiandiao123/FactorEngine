@@ -77,7 +77,6 @@ Trades engines also support `trade_time_mode="exchange_time"` for trades-only li
 | **`dataflow/audit/`** | Optional aggregate audit logging: ClockDriver aggregate bars → async JSONL writer with flush and rotation controls. |
 | **`dataflow/okx/`** | OKX exchange: kline `collector` → `adapter` → `publisher` → `worker`; trades `collector` → `accumulator` → `worker`. |
 | **`dataflow/binance/`** | Binance Futures: same pattern as OKX, with `/market` WS route and `aggTrade` stream. |
-| **`dataflow/simulation/`** | Synthetic bars + optional `bar_queue` for tests/demos. |
 | **`dataflow/cache.py`** | Rolling `BarCache` for `get_data()` snapshots. |
 | **`factorengine.Engine`** | `exchange`, `data_source`, `factor_group` as **str or list**; **`update_symbols`**, **`get_factor_outputs`**, **`get_ready_factor_outputs`**, **`get_symbol_status`**, **`get_data`**, **stats** accessors. |
 | **`fe_ops` / `fe_runtime`** | Batch kernels + DAG streaming; **`BarData`** includes **`vwap`, `buy_vol`, `sell_vol`**; `add_input` supports those names. |
@@ -181,7 +180,6 @@ render_graph(g, "factor_0001.png")   # needs graphviz
 | [`engine_rt_binance_exchange_time.py`](examples/engine/timeBuckets/engine_rt_binance_exchange_time.py) | Binance trades-only exchange-time demo with `allowed_lateness_ms` and tee logging for debugging. |
 | [`engine_rt_binance_dynamic_exchange_time.py`](examples/engine/timeBuckets/engine_rt_binance_dynamic_exchange_time.py) | Binance dynamic-symbol exchange-time demo; rotates symbol lists while preserving bucket finalization semantics. |
 | [`engine_rt_okx_dynamic_exchange_time.py`](examples/engine/timeBuckets/engine_rt_okx_dynamic_exchange_time.py) | OKX dynamic-symbol exchange-time demo with OKX swap symbols and aggregate audit output. |
-| [`engine_rt_simulation.py`](examples/engine/staticSymbols/engine_rt_simulation.py) | Simulation bars + factors. |
 
 ### OKX kline example
 
@@ -395,7 +393,7 @@ FactorEngine/
 ├── setup.py
 ├── pyproject.toml
 ├── examples/
-│   ├── engine/                   # live/simulation Engine demos
+│   ├── engine/                   # live Engine demos
 │   │   ├── timeBuckets/          # exchange-time bucket demos
 │   │   ├── staticSymbols/        # static universe demos
 │   │   └── dynanmicSymbols/      # dynamic universe demos for Binance and OKX
@@ -415,7 +413,6 @@ FactorEngine/
 │   │   ├── common.py             # /market WS route, symbol mapping
 │   │   ├── kline/                # collector → adapter → worker (≥1m)
 │   │   └── trades/               # collector (aggTrade) → worker
-│   └── simulation/
 ├── factorengine/
 │   ├── engine.py                 # Engine (exchange, data_source, factor_group)
 │   ├── factors/

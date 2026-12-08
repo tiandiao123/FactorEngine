@@ -112,12 +112,6 @@ dataflow/
 │   └── trades/
 │       ├── collector.py     #   BinanceTradesCollector (WS aggTrade → on_trade)
 │       └── worker.py        #   BinanceTradesWorker (daemon thread, exposes flush())
-│
-└── simulation/              # ── synthetic data for offline dev ──
-    ├── generator.py         #   deterministic bar generator
-    ├── worker.py            #   SimBarWorker
-    ├── manager.py           #   SimDataflowManager (drop-in for live)
-    └── symbols.py           #   default symbols and base prices
 ```
 
 ## Core components
