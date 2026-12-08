@@ -279,6 +279,8 @@ class ClockDriver:
                     active_symbols_count=(
                         len(active_symbols) if active_symbols is not None else None
                     ),
+                    spot=spot,
+                    funding=funding,
                 )
             except Exception:
                 logger.exception(

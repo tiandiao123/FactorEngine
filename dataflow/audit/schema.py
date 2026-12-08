@@ -28,6 +28,19 @@ class AggregateBarEvent:
     event_type: str = "aggregate_bar"
     symbol_version: str | None = None
     active_symbols_count: int | None = None
+    spot_open: float | None = None
+    spot_high: float | None = None
+    spot_low: float | None = None
+    spot_close: float | None = None
+    spot_volume: float | None = None
+    spot_quote_volume: float | None = None
+    spot_trade_count: int | None = None
+    spot_taker_buy_volume: float | None = None
+    spot_taker_buy_quote_volume: float | None = None
+    spot_px_scale: float | None = None
+    funding_rate: float | None = None
+    funding_interval_hours: float | None = None
+    funding_rate_8h: float | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
