@@ -9,12 +9,15 @@ Directory layout:
     factorengine/factors/
     ├── registry.py          # this file
     ├── visualize.py         # graph visualization
-    ├── binance_perp/        # Binance perpetual kline factors
+    ├── binance_perp/              # Binance perpetual kline factors
     │   ├── __init__.py
-    │   └── factor_bank.py   # @register_factor("binance_perp", "0001") ...
-    ├── binance_perp_trades/ # Binance perpetual trades factors
+    │   └── factor_bank.py         # @register_factor("binance_perp", "0001") ...
+    ├── binance_perp_trades/       # Binance perpetual trades factors
     │   ├── __init__.py
-    │   └── factor_bank.py   # @register_factor("binance_perp_trades", "T0001") ...
+    │   └── factor_bank.py         # @register_factor("binance_perp_trades", "T0001") ...
+    ├── binance_perp_spot_funding/ # Binance spot + funding cross-market factors
+    │   ├── __init__.py
+    │   └── factor_bank.py         # @register_factor("binance_perp_spot_funding", "SF0001") ...
     └── stock_cn/            # (future) A-share stock factors
         └── ...
 """
