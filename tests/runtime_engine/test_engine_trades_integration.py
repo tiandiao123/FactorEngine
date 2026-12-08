@@ -5,7 +5,6 @@ Covers:
   - data_source="kline" backward compatibility
   - _runtime_loop correctly unpacks (round_bars, round_trades) tuples
   - _runtime_loop builds BarData with trades fields (vwap, buy_vol, sell_vol)
-  - TradesWorker.flush() returns correct payloads (no bar_queue)
   - ClockDriver aggregation logic
   - Engine wiring: ClockDriver registered for all live modes
   - Multi-group factor loading
@@ -13,7 +12,6 @@ Covers:
 Usage:
     pytest tests/runtime_engine/test_engine_trades_integration.py -v
 """
-import math
 import queue
 import threading
 import time
@@ -93,7 +91,7 @@ class TestDataSourceParam:
         assert engine.trades_stats == {}
         engine.stop()
 
-    def test_okx_trades_exchange_time_wires_worker_config(self):
+    def test_trades_exchange_time_wires_worker_config(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
             mode="live",
@@ -301,78 +299,6 @@ class TestMultiGroupEngine:
         assert any(fid.startswith("0") for fid in engine.factor_ids)
         assert any(fid.startswith("T") for fid in engine.factor_ids)
         engine.stop()
-
-
-class TestTradesWorkerFlush:
-    """Test TradesWorker.flush() returns correct payloads (no bar_queue)."""
-
-    def test_flush_returns_bar_and_trades(self):
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC", "ETH"])
-        worker.set_freq(5.0)
-
-        worker._accumulators["BTC"].update(100.0, 2.0, "buy")
-        worker._accumulators["BTC"].update(105.0, 1.0, "sell")
-        worker._accumulators["ETH"].update(3000.0, 5.0, "buy")
-
-        round_bars, round_trades = worker.flush()
-
-        assert "BTC" in round_bars
-        assert "ETH" in round_bars
-        assert "BTC" in round_trades
-        assert "ETH" in round_trades
-
-        btc_bar = round_bars["BTC"]
-        assert btc_bar.shape == (8,)
-        assert btc_bar[1] == pytest.approx(100.0)   # open
-        assert btc_bar[2] == pytest.approx(105.0)    # high
-        assert btc_bar[3] == pytest.approx(100.0)    # low
-        assert btc_bar[4] == pytest.approx(105.0)    # close (last trade)
-        assert btc_bar[5] == pytest.approx(3.0)      # volume
-
-        btc_trades = round_trades["BTC"]
-        assert btc_trades["buy_vol"] == pytest.approx(2.0)
-        assert btc_trades["sell_vol"] == pytest.approx(1.0)
-        assert btc_trades["trade_count"] == 2
-
-    def test_flush_resets_accumulators(self):
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC"])
-
-        worker._accumulators["BTC"].update(100.0, 1.0, "buy")
-        round_bars, round_trades = worker.flush()
-        assert round_trades["BTC"]["trade_count"] == 1
-
-        _, round_trades2 = worker.flush()
-        assert round_trades2["BTC"]["trade_count"] == 0
-        # vwap forward-filled from last known close (100.0)
-        assert round_trades2["BTC"]["vwap"] == 100.0
-
-    def test_flush_no_prior_close_returns_nan(self):
-        """First flush with no trades ever → vwap and OHLC should be NaN."""
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC", "ETH"])
-        round_bars, round_trades = worker.flush()
-        for sym in ("BTC", "ETH"):
-            assert round_trades[sym]["trade_count"] == 0
-            assert math.isnan(round_trades[sym]["vwap"])
-            assert math.isnan(round_trades[sym]["open"])
-            assert math.isnan(round_trades[sym]["close"])
-            bar = round_bars[sym]
-            assert math.isnan(float(bar[1]))  # open
-            assert math.isnan(float(bar[4]))  # close
-
-    def test_flush_count_increments(self):
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC"])
-        assert worker.flush_count == 0
-        worker.flush()
-        worker.flush()
-        assert worker.flush_count == 2
 
 
 class TestClockDriverAggregation:

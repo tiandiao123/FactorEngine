@@ -13,21 +13,21 @@ It also owns the dataflow-side pieces of **dynamic symbol universe rebalance**:
 ## Architecture overview
 
 ```text
-┌─ Exchange A (OKX) ──────────────────┐   ┌─ Exchange B (Binance) ────────────────┐
-│                                      │   │                                       │
-│  okx-kline thread                    │   │  binance-kline thread (≥1m only)      │
-│    OKX WS (candle1s / candle1m)      │   │    Binance Futures WS (kline_1m+)     │
-│    → OKXKlineCollector               │   │    → BinanceKlineCollector             │
-│    → KlineAdapter (filter+aggregate) │   │    → BinanceKlineAdapter (filter x=1) │
-│    → KlinePublisher (round batch)    │   │    → KlinePublisher (round batch)     │
-│                                      │   │                                       │
-│  okx-trades thread                   │   │  binance-trades thread                │
-│    OKX WS (trades)                   │   │    Binance Futures WS (aggTrade)      │
-│    → OKXTradesCollector              │   │    → BinanceTradesCollector            │
-│    → per-symbol TradesAccumulator    │   │    → per-symbol TradesAccumulator     │
-└──────────────┬───────────────────────┘   └──────────────┬────────────────────────┘
-               │                                          │
-               └──────────── ClockDriver ─────────────────┘
+┌─ Binance ──────────────────────────────────────────────────────────┐
+│  binance-kline thread (≥1m only)                                    │
+│    USD-M WS (kline_1m+) → BinanceKlineCollector                     │
+│    → BinanceKlineAdapter (filter k.x=true) → KlinePublisher         │
+│                                                                     │
+│  binance-trades thread                                              │
+│    USD-M WS (aggTrade) → BinanceTradesCollector                     │
+│    → per-symbol TradesAccumulator                                   │
+│                                                                     │
+│  binance-spot thread                                                │
+│    spot WS (aggTrade) → BinanceSpotTradesCollector                  │
+│    → per-perp TradesAccumulator                                     │
+└──────────────────────────────┬──────────────────────────────────────┘
+                               │
+                         ClockDriver
                     (wall-clock aligned flush, e.g. every 1s / 5s / 60s)
                     kline_data  = kline_worker.flush()
                     trades_data = trades_worker.flush()
@@ -58,7 +58,7 @@ Exchange REST / local txt
 
 1. **Workers never touch `bar_queue`** — only ClockDriver pushes to it.
 2. **Time alignment** — all workers are flushed at the same wall-clock boundary. The factor DAG always sees a consistent cross-symbol, cross-source snapshot.
-3. **Exchange-agnostic core** — `KlinePublisher`, `TradesAccumulator`, `ClockDriver`, `SymbolManager`, and `BarCache` know little or nothing about OKX/Binance protocol details. Exchange specifics stay in `okx/`, `binance/`, and source implementations.
+3. **Exchange-agnostic core** — `KlinePublisher`, `TradesAccumulator`, `ClockDriver`, `SymbolManager`, and `BarCache` know little about the Binance protocol. Exchange specifics stay in `binance/` and the symbol source.
 4. **Post-flush universe commits** — dynamic symbol changes are staged first, then committed only after the current bucket has been flushed. This prevents the just-finished bar from being lost during a rebalance.
 5. **Owner-thread heavy work** — ClockDriver only performs lightweight commit/notification. WebSocket rebuilds happen in worker threads; factor runtime changes are consumed in the runtime queue order.
 6. **Extensibility** — adding a new data source (orderbook, funding rate) or exchange is `clock_driver.register("name", worker)` with local changes to the new worker/source.
@@ -68,55 +68,35 @@ Exchange REST / local txt
 ```
 dataflow/
 ├── __init__.py
-├── base_collector.py        # BaseCollector ABC — shared WS reconnect logic
-├── clock_driver.py          # ClockDriver — wall-clock aligned flush & aggregation
-├── cache.py                 # BarCache — thread-safe rolling numpy cache
+├── clock_driver.py              # [Orchestrator] wall-clock aligned flush & multi-source merge
 │
-├── audit/                   # ── async audit logging ──
-│   ├── config.py            #   AuditConfig
-│   ├── schema.py            #   AggregateBarEvent, SymbolDiffEvent
-│   └── writer.py            #   non-blocking JSONL writer
+├── aggregators/                 # ── protocol-agnostic in-memory state ──
+│   ├── kline.py                 #   KlinePublisher — round batching, timeout, forward-fill
+│   ├── trades.py                #   TradesAccumulator & EventTimeTradesAccumulator
+│   └── cache.py                 #   BarCache — optional debug snapshot cache
 │
-├── kline/                   # ── exchange-agnostic kline components ──
-│   └── publisher.py         #   KlinePublisher — round batching, timeout, forward-fill
+├── feeds/                       # ── Binance WS collectors, adapters, workers ──
+│   ├── base.py                  #   BaseCollector ABC — shared WS chunking & reconnect
+│   ├── binance.py               #   futures + spot endpoints, interval map, symbol conversion
+│   ├── futures_kline/           #   USD-M futures kline (≥1m): collector → adapter → worker
+│   ├── futures_trades/          #   USD-M futures aggTrade: collector → worker
+│   └── spot_trades/             #   spot aggTrade keyed by perp: spot_map, collector → worker
 │
-├── trades/                  # ── exchange-agnostic trades components ──
-│   └── accumulator.py       #   TradesAccumulator — per-symbol O(1) streaming aggregation
+├── universe/                    # ── dynamic symbol universe control plane ──
+│   ├── models.py                #   SymbolRecord, SymbolUniverse, SymbolDiff
+│   ├── filters.py               #   allow/deny/quote/status/top-volume filters
+│   ├── sources.py               #   REST/local/static SymbolSource and SymbolProvider
+│   └── manager.py               #   SymbolManager — validate, diff, stage, commit
 │
-├── symbols/                 # ── dynamic symbol universe support ──
-│   ├── models.py            #   SymbolRecord, SymbolUniverse, SymbolDiff
-│   ├── manager.py           #   SymbolManager — validate, diff, stage, commit
-│   ├── sources.py           #   REST/local/static SymbolSource and SymbolProvider
-│   └── filters.py           #   allow/deny/quote/status/top-volume filters
-│
-├── okx/                     # ── OKX exchange adapters ──
-│   ├── common.py            #   endpoints, channel mappings, symbol conversion
-│   ├── symbols.py           #   instrument list helpers
-│   ├── kline/
-│   │   ├── collector.py     #   OKXKlineCollector (WS → on_candle callback)
-│   │   ├── adapter.py       #   KlineAdapter (filter, time-align, aggregate)
-│   │   ├── publisher.py     #   re-export shim → dataflow.kline.publisher
-│   │   └── worker.py        #   KlineWorker (daemon thread, exposes flush())
-│   └── trades/
-│       ├── collector.py     #   OKXTradesCollector (WS → on_trade callback)
-│       ├── accumulator.py   #   re-export shim → dataflow.trades.accumulator
-│       └── worker.py        #   TradesWorker (daemon thread, exposes flush())
-│
-├── binance/                 # ── Binance Futures (USDT-M) adapters ──
-│   ├── common.py            #   endpoints (/market route), symbol conversion
-│   ├── symbols.py           #   instrument list helpers
-│   ├── kline/
-│   │   ├── collector.py     #   BinanceKlineCollector (WS → on_candle callback)
-│   │   ├── adapter.py       #   BinanceKlineAdapter (filter confirmed k.x=true)
-│   │   └── worker.py        #   BinanceKlineWorker (daemon thread, exposes flush())
-│   └── trades/
-│       ├── collector.py     #   BinanceTradesCollector (WS aggTrade → on_trade)
-│       └── worker.py        #   BinanceTradesWorker (daemon thread, exposes flush())
+└── audit/                       # ── async audit logging ──
+    ├── config.py                #   AuditConfig
+    ├── schema.py                #   AggregateBarEvent, SymbolDiffEvent
+    └── writer.py                #   non-blocking JSONL writer
 ```
 
 ## Core components
 
-### BaseCollector (`base_collector.py`)
+### BaseCollector (`feeds/base.py`)
 
 Abstract base class for all WebSocket collectors. Provides:
 
@@ -124,7 +104,7 @@ Abstract base class for all WebSocket collectors. Provides:
 - Auto-reconnect loop with exponential backoff
 - Subclass contract: implement `_connect_and_listen(session, symbols)`
 
-All four collectors (`OKXKlineCollector`, `OKXTradesCollector`, `BinanceKlineCollector`, `BinanceTradesCollector`) inherit from `BaseCollector`.
+`BinanceKlineCollector`, `BinanceTradesCollector`, and `BinanceSpotTradesCollector` inherit from `BaseCollector`.
 
 ### ClockDriver (`clock_driver.py`)
 
@@ -179,7 +159,7 @@ When dynamic symbols are enabled, `ClockDriver` can emit structured payloads:
 
 Legacy tuple payloads remain supported for non-dynamic paths and older tests.
 
-### KlinePublisher (`kline/publisher.py`)
+### KlinePublisher (`aggregators/kline.py`)
 
 Exchange-agnostic component that batches `BarPoint` arrays by round:
 
@@ -189,9 +169,9 @@ Exchange-agnostic component that batches `BarPoint` arrays by round:
 - Timestamp gap detection and warning
 - Exposes `flush_for_clock()` for ClockDriver
 
-Used by both `KlineWorker` (OKX) and `BinanceKlineWorker`.
+Used by `BinanceKlineWorker`.
 
-### TradesAccumulator (`trades/accumulator.py`)
+### TradesAccumulator (`aggregators/trades.py`)
 
 Exchange-agnostic, per-symbol O(1) streaming aggregator:
 
@@ -201,9 +181,9 @@ Exchange-agnostic, per-symbol O(1) streaming aggregator:
 - Forward-fills OHLC with last close on empty buckets (prevents NaN propagation)
 - `snapshot_and_reset()` — atomic read + reset for the next bucket
 
-Used by both `TradesWorker` (OKX) and `BinanceTradesWorker`.
+Used by `BinanceTradesWorker` and `BinanceSpotTradesWorker`.
 
-### Dynamic symbols (`symbols/`)
+### Dynamic symbols (`universe/`)
 
 Dynamic symbols are modeled as **full universe snapshots**, not incremental subscribe commands.
 
@@ -221,7 +201,7 @@ The source/filter/provider split is:
 ```text
 SymbolSource
   fetches raw candidate universe
-  examples: BinanceExchangeSymbolSource, OkxExchangeSymbolSource,
+  examples: BinanceExchangeSymbolSource,
             LocalTextSymbolSource, StaticSymbolSource
 
 SymbolFilter
@@ -267,18 +247,7 @@ Thread-safe rolling cache backed by numpy arrays. Used for `engine.get_data()` d
 
 ## Exchange-specific notes
 
-### OKX (`okx/`)
-
-| Stream | WS endpoint | Channel | Min frequency |
-|--------|-------------|---------|---------------|
-| Kline | `wss://ws.okx.com:8443/ws/v5/business` | `candle1s`, `candle1m`, … | 1 second |
-| Trades | `wss://ws.okx.com:8443/ws/v5/public` | `trades` | real-time |
-
-- OKX supports 1-second klines (`candle1s`) natively
-- `KlineAdapter` handles time-aligned aggregation (e.g. 5×1s → 5s bars)
-- Symbol format: `BTC-USDT-SWAP` (OKX perpetual), `BTC-USDT` (spot)
-
-### Binance Futures (`binance/`)
+### Binance (`binance/`)
 
 | Stream | WS endpoint | Channel | Min frequency |
 |--------|-------------|---------|---------------|
@@ -296,9 +265,9 @@ Thread-safe rolling cache backed by numpy arrays. Used for `engine.get_data()` d
 
 | `data_source` | Workers started | What ClockDriver aggregates |
 |---------------|-----------------|------------------------------|
-| `kline` | KlineWorker only | Kline bars only |
-| `trades` | TradesWorker only | Trades-derived OHLCV + trades snapshots (vwap, buy_vol, sell_vol) |
-| `kline_trades` | Both | Kline bars (priority) + trades snapshots; trades-derived OHLCV as fallback |
+| `kline` | `BinanceKlineWorker` plus spot | Kline bars, plus spot snapshots |
+| `trades` | `BinanceTradesWorker` plus spot | Trades-derived OHLCV + trades snapshots (vwap, buy_vol, sell_vol), plus spot |
+| `kline_trades` | Futures kline and trades, plus spot | Kline bars (priority) + trades snapshots; trades-derived OHLCV as fallback |
 
 ### Trades-only mode detail
 
@@ -341,8 +310,8 @@ Result: every symbol has OHLCV (from kline or trades), plus trades metadata
 
 | Worker | `flush()` return type |
 |--------|----------------------|
-| `KlineWorker` / `BinanceKlineWorker` | `dict[str, np.ndarray] \| None` |
-| `TradesWorker` / `BinanceTradesWorker` | `tuple[dict[str, np.ndarray], dict[str, dict]]` |
+| `BinanceKlineWorker` | `dict[str, np.ndarray] \| None` |
+| `BinanceTradesWorker` / `BinanceSpotTradesWorker` | `tuple[dict[str, np.ndarray], dict[str, dict]]` |
 
 The first element (`round_bars`) maps symbol → `np.ndarray` of shape `(8,)`:
 `[timestamp_ms, open, high, low, close, volume, vol_ccy, vol_ccy_quote]`.
@@ -352,17 +321,16 @@ The second element (`round_trades`) maps symbol → dict with keys:
 
 ## Dynamic symbol universe rebalance
 
-Dynamic symbols are intended for low-frequency rebalance, such as refreshing a Binance USDT perpetual top-N universe or an OKX swap universe every 30 minutes. The goal is **process continuity**, not zero-gap high-frequency subscription churn.
+Dynamic symbols are intended for low-frequency rebalance, such as refreshing a Binance USDT perpetual top-N universe every 30 minutes. The goal is **process continuity**, not zero-gap high-frequency subscription churn.
 
 Supported first-version path:
 
 | Area | Status |
 |------|--------|
 | `exchange="binance"` + `data_source="trades"` | Supported |
-| `exchange="okx"` + `data_source="trades"` | Supported |
 | Manual `engine.update_symbols([...])` | Supported |
 | Background `symbol_provider.fetch()` refresh thread | Supported |
-| Binance / OKX trades worker subscription rebuild | Supported |
+| Binance trades worker subscription rebuild | Supported |
 | Structured runtime payloads with `symbol_version` and `active_symbols` | Supported |
 | Audit `symbol_diff` events and verifier timeline | Supported |
 | Physical deletion of C++ symbol runners | Supported for factor runtime paths |
@@ -383,7 +351,7 @@ or:
 # Low-frequency provider-driven update.
 engine = Engine(
     symbols=["BTC-USDT"],
-    exchange="binance",  # or "okx" with symbols like "BTC-USDT-SWAP"
+    exchange="binance",
     data_source="trades",
     enable_dynamic_symbols=True,
     symbol_provider=provider,
@@ -466,7 +434,7 @@ The ClockDriver thread never waits for a WebSocket reconnect. `TradesWorker.appl
 
 ### Trades worker dynamic behavior
 
-The OKX `TradesWorker` and `BinanceTradesWorker` keep three symbol-related states:
+`BinanceTradesWorker` keeps three symbol-related states:
 
 | Field | Purpose |
 |-------|---------|
@@ -556,22 +524,19 @@ The shared components (`KlinePublisher`, `TradesAccumulator`, `BaseCollector`, `
 ## Testing
 
 ```bash
-# All dataflow tests
+# All dataflow tests (clock_driver, aggregators, feeds, universe)
 pytest tests/dataflow/ -v
 
-# Exchange-specific
-pytest tests/dataflow/okx/ -v
-pytest tests/dataflow/binance/ -v
+# Individual layers
+pytest tests/dataflow/aggregators/ -v
+pytest tests/dataflow/feeds/ -v
+pytest tests/dataflow/universe/ -v
 
-# Trades-specific
-pytest tests/trades/ -v
-
-# Dynamic symbol universe
-pytest tests/symbols/ -v
-pytest tests/runtime_engine/test_engine_dynamic_symbols.py -v
+# Runtime engine & dynamic symbol integration
+pytest tests/runtime_engine/ -v
 
 # Audit / verifier metadata for dynamic universes
 pytest tests/audit/ -v
 ```
 
-Test coverage includes: collector message parsing, adapter filtering, publisher round batching, worker flush logic, ClockDriver aggregation, Engine integration with queue injection, dynamic symbol manager/provider/filter behavior, Binance/OKX trades worker rebuild requests, and audit/verifier symbol timeline handling. Live WebSocket access is not required for these unit/integration tests.
+Test coverage includes: collector message parsing, adapter filtering, publisher round batching, worker flush logic, ClockDriver aggregation, Engine integration with queue injection, dynamic symbol manager/provider/filter behavior, Binance trades worker rebuild requests, and audit/verifier symbol timeline handling. Live WebSocket access is not required for these unit/integration tests.

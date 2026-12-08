@@ -7,8 +7,9 @@ get_factor_outputs() for pulling snapshots.
 Architecture (v4 — ClockDriver unified flush):
 
     [dataflow thread(s)]  — each worker collects data independently
-        okx-kline  → KlineWorker   (WS → adapter → publisher buffer)
-        okx-trades → TradesWorker  (WS → per-symbol accumulators)
+        binance-kline  → BinanceKlineWorker   (WS → adapter → publisher buffer)
+        binance-trades → BinanceTradesWorker  (WS → per-symbol accumulators)
+        binance-spot   → BinanceSpotTradesWorker (spot aggTrade, keyed by perp)
 
     [clock-driver thread]  — unified flush & aggregation
         ClockDriver(freq=5s)
@@ -32,20 +33,17 @@ data_source modes:
 In all live modes with factor_group, ClockDriver is the single component
 that pushes aggregated data to bar_queue.  Workers never touch bar_queue.
 
-Usage (live with kline + trades factors — OKX):
-    engine = Engine(symbols=["BTC-USDT-SWAP"], mode="live", data_freq="5s",
-                    factor_group=["okx_perp", "okx_perp_trades"],
-                    num_threads=4, data_source="kline_trades")
-    engine.start()
-    time.sleep(30)
-    factors = engine.get_factor_outputs()
-    engine.stop()
-
 Usage (live trades-only — Binance Futures):
     engine = Engine(symbols=["BTC-USDT", "ETH-USDT"], mode="live",
-                    exchange="binance", data_freq="1s",
+                    data_freq="1s",
                     factor_group="okx_perp_trades", data_source="trades",
                     num_threads=4)
+    engine.start()
+
+Usage (live kline — Binance Futures, 1m or slower):
+    engine = Engine(symbols=["BTC-USDT", "ETH-USDT"], mode="live",
+                    data_freq="1m", data_source="kline",
+                    factor_group="okx_perp", num_threads=4)
     engine.start()
 """
 
@@ -59,7 +57,6 @@ from collections import deque
 import numpy as np
 
 from dataflow.audit.config import AuditConfig
-from dataflow.okx.common import resolve_bar_channel
 
 logger = logging.getLogger(__name__)
 
@@ -79,13 +76,13 @@ class Engine:
     """Top-level entry point. Owns the dataflow manager and shared bar cache."""
 
     _VALID_DATA_SOURCES = ("kline", "trades", "kline_trades")
-    _VALID_EXCHANGES = ("okx", "binance")
+    _VALID_EXCHANGES = ("binance",)
     _VALID_TRADE_TIME_MODES = ("receive_time", "exchange_time")
 
     def __init__(
         self,
         symbols: list[str],
-        data_freq: str = "5s",
+        data_freq: str = "1m",
         pull_interval: str = "10s",
         bar_window_length: int = 1000,
         mode: str = "live",
@@ -96,7 +93,7 @@ class Engine:
         bar_queue_timeout: float = 0.5,
         enable_debug_cache: bool = True,
         data_source: str = "kline",
-        exchange: str = "okx",
+        exchange: str = "binance",
         testnet: bool = False,
         audit_config: AuditConfig | None = None,
         enable_dynamic_symbols: bool = False,
@@ -175,7 +172,7 @@ class Engine:
         self._last_symbol_diff = None
 
         if enable_dynamic_symbols:
-            from dataflow.symbols import SymbolManager
+            from dataflow.universe import SymbolManager
 
             self._symbol_manager = SymbolManager(
                 symbols,
@@ -208,82 +205,50 @@ class Engine:
 
     def _init_live(self, data_source: str, symbols: list[str], enable_debug_cache: bool):
         """Wire up live mode workers and ClockDriver."""
-        from dataflow.cache import BarCache
-
-        exchange = self._exchange
+        from dataflow.aggregators.cache import BarCache
 
         # Binance Futures does not support kline below 1m.
-        if exchange == "binance" and data_source in ("kline", "kline_trades"):
-            if self.data_freq_seconds < 60:
-                raise ValueError(
-                    f"Binance Futures does not support kline below 1m. "
-                    f"Use data_source='trades' for {self.data_freq} frequency."
-                )
+        if data_source in ("kline", "kline_trades") and self.data_freq_seconds < 60:
+            raise ValueError(
+                f"Binance Futures does not support kline below 1m. "
+                f"Use data_source='trades' for {self.data_freq} frequency."
+            )
 
-        if exchange == "okx":
-            bar_channel, _ = resolve_bar_channel(self.data_freq_seconds)
-            logger.info(
-                "Live mode [OKX]: data_freq=%s (%ds) → channel=%s, "
-                "factors=%s, data_source=%s",
-                self.data_freq, self.data_freq_seconds, bar_channel,
-                self._factor_group or "none", data_source,
-            )
-        else:
-            logger.info(
-                "Live mode [%s]: data_freq=%s (%ds), factors=%s, data_source=%s",
-                exchange.upper(), self.data_freq, self.data_freq_seconds,
-                self._factor_group or "none", data_source,
-            )
+        logger.info(
+            "Live mode [BINANCE]: data_freq=%s (%ds), factors=%s, data_source=%s",
+            self.data_freq, self.data_freq_seconds,
+            self._factor_group or "none", data_source,
+        )
 
         if enable_debug_cache:
             self._debug_cache = BarCache(window_length=self.bar_window_length)
 
-        # ── Create workers based on data_source + exchange ──
+        # ── Create Binance workers based on data_source ──
         if data_source in ("kline", "kline_trades"):
-            if exchange == "okx":
-                from dataflow.okx.kline.worker import KlineWorker
+            from dataflow.feeds.futures_kline.worker import BinanceKlineWorker
 
-                self._kline_worker = KlineWorker(
-                    symbols=symbols,
-                    freq_seconds=self.data_freq_seconds,
-                    debug_cache=self._debug_cache,
-                )
-            elif exchange == "binance":
-                from dataflow.binance.kline.worker import BinanceKlineWorker
-
-                self._kline_worker = BinanceKlineWorker(
-                    symbols=symbols,
-                    freq_seconds=self.data_freq_seconds,
-                    debug_cache=self._debug_cache,
-                    testnet=self._testnet,
-                )
+            self._kline_worker = BinanceKlineWorker(
+                symbols=symbols,
+                freq_seconds=self.data_freq_seconds,
+                debug_cache=self._debug_cache,
+                testnet=self._testnet,
+            )
 
         if data_source in ("trades", "kline_trades"):
-            if exchange == "okx":
-                from dataflow.okx.trades.worker import TradesWorker
+            from dataflow.feeds.futures_trades.worker import BinanceTradesWorker
 
-                self._trades_worker = TradesWorker(
-                    symbols=symbols,
-                    trade_time_mode=self._trade_time_mode,
-                    allowed_lateness_ms=self._allowed_lateness_ms,
-                    freq_seconds=self.data_freq_seconds,
-                )
-            elif exchange == "binance":
-                from dataflow.binance.trades.worker import BinanceTradesWorker
-
-                self._trades_worker = BinanceTradesWorker(
-                    symbols=symbols,
-                    testnet=self._testnet,
-                    trade_time_mode=self._trade_time_mode,
-                    allowed_lateness_ms=self._allowed_lateness_ms,
-                    freq_seconds=self.data_freq_seconds,
-                )
+            self._trades_worker = BinanceTradesWorker(
+                symbols=symbols,
+                testnet=self._testnet,
+                trade_time_mode=self._trade_time_mode,
+                allowed_lateness_ms=self._allowed_lateness_ms,
+                freq_seconds=self.data_freq_seconds,
+            )
             self._trades_worker.set_freq(self.data_freq_seconds)
 
-        if exchange == "binance":
-            from dataflow.binance.spot.worker import BinanceSpotTradesWorker
+        from dataflow.feeds.spot_trades.worker import BinanceSpotTradesWorker
 
-            self._spot_worker = BinanceSpotTradesWorker(symbols=symbols)
+        self._spot_worker = BinanceSpotTradesWorker(symbols=symbols)
 
         # ── ClockDriver: unified flush & aggregation ──
         if self._bar_queue is not None or self._audit is not None:

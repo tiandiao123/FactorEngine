@@ -5,7 +5,7 @@ import time
 
 import numpy as np
 
-from dataflow.symbols import StaticSymbolSource, SymbolDiff, SymbolProvider
+from dataflow.universe import StaticSymbolSource, SymbolDiff, SymbolProvider
 from factorengine.engine import Engine
 
 
@@ -179,31 +179,6 @@ def test_engine_update_symbols_stages_until_explicit_commit():
     assert engine.active_symbols == {"BTC-USDT", "ETH-USDT"}
     assert engine.symbol_version == "v2"
     assert engine._trades_worker.active_symbols() == {"BTC-USDT", "ETH-USDT"}
-    assert engine._trades_worker._rebuild_requested.is_set()
-    engine.stop()
-
-
-def test_engine_dynamic_symbols_notify_okx_trades_worker():
-    engine = Engine(
-        symbols=["BTC-USDT-SWAP"],
-        mode="live",
-        exchange="okx",
-        data_source="trades",
-        data_freq="1s",
-        factor_group=None,
-        enable_dynamic_symbols=True,
-    )
-
-    diff = engine.update_symbols(["BTC-USDT-SWAP", "ETH-USDT-SWAP"], version="v2")
-    engine.commit_pending_symbol_diff(effective_from_ts_ms=1000)
-
-    assert diff is not None
-    assert engine.active_symbols == {"BTC-USDT-SWAP", "ETH-USDT-SWAP"}
-    assert engine.symbol_version == "v2"
-    assert engine._trades_worker.active_symbols() == {
-        "BTC-USDT-SWAP",
-        "ETH-USDT-SWAP",
-    }
     assert engine._trades_worker._rebuild_requested.is_set()
     engine.stop()
 

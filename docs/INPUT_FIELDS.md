@@ -3,7 +3,7 @@
 > 日期：2026-12-08
 > 这些名字可以直接写进 `FactorGraph.add_input(...)`。数值在每根 bar 推进 `BarData` 时确定。
 
-因子图只看见下面这 20 个输入。合约字段没有前缀，现货字段以 `spot_` 开头。OKX 不订现货，`spot_*` 全部是 NaN。
+因子图只看见下面这 20 个输入。合约字段没有前缀，现货字段以 `spot_` 开头。现货只在 Binance 上有值。
 
 一根 bar 里的成交记为 $(p_i, q_i, s_i)$：$p_i$ 是成交价，$q_i$ 是成交量，$s_i$ 是主动方向（`buy` 或 `sell`）。Binance `aggTrade` 里 `m = false` 记成 buy，`m = true` 记成 sell。桶内成交笔数为 $N$。
 
@@ -29,7 +29,7 @@ $$
 \mathrm{open} = p_1
 $$
 
-K 线模式下直接取 `k.o`（OKX 为 candle 的 open），不再从逐笔重算。
+K 线模式下直接取 `k.o`，不再从逐笔重算。
 
 ### `high`
 
@@ -63,13 +63,13 @@ K 线模式下取 `k.c`。
 
 ### `volume`
 
-这一桶成交量，基础币（Binance）或张数（OKX K 线的 `vol`）。
+这一桶成交量，Binance 合约和现货都是基础币数量。
 
 $$
 \mathrm{volume} = \sum_{i=1}^{N} q_i
 $$
 
-K 线模式下取 Binance 的 `k.v`，或 OKX candle 的 `vol`。它不是报价币成交额。
+K 线模式下取 `k.v`。它不是报价币成交额。
 
 ### `ret`
 

@@ -1,15 +1,14 @@
 """Dataflow top-level package.
 
-Sub-packages:
-    dataflow.kline        — exchange-agnostic kline components (KlinePublisher)
-    dataflow.trades       — exchange-agnostic trades components (TradesAccumulator)
-    dataflow.okx          — OKX exchange streaming adapters
-    dataflow.binance      — Binance Futures (USDT-M) streaming adapters
-    dataflow.cache        — shared BarCache
-    dataflow.base_collector — BaseCollector ABC with auto-reconnect
+Architecture (1 orchestrator + 4 sub-packages):
+    dataflow.clock_driver — wall-clock aligned flush & multi-source aggregation
+    dataflow.feeds        — Binance WS collectors, adapters, and worker threads
+    dataflow.aggregators  — exchange-agnostic bar publishers, accumulators, cache
+    dataflow.universe     — dynamic symbol universe fetching, filtering, diffs
+    dataflow.audit        — async JSONL audit logging for aggregate bars
 """
 
-from .cache import BarCache, BAR_NUM_FIELDS
+from .aggregators.cache import BAR_NUM_FIELDS, BarCache
 
 __all__ = [
     "BarCache",

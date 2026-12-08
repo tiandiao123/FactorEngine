@@ -2,19 +2,20 @@
 
 > **This project is under active development. APIs and layout may change.**
 
-Real-time factor stack for **quantitative trading**: Python **market data collection** (OKX + Binance Futures), **33 C++ operator kernels** (`fe_ops`, pybind11), and a **DAG streaming runtime** (`fe_runtime`) that evaluates compiled factor graphs bar-by-bar with minimal Python overhead in the hot path.
+Real-time factor stack for **quantitative trading**: Python **market data collection** (Binance Futures and spot), **33 C++ operator kernels** (`fe_ops`, pybind11), and a **DAG streaming runtime** (`fe_runtime`) that evaluates compiled factor graphs bar-by-bar with minimal Python overhead in the hot path.
 
 **123 factors** across two groups: **70 kline-based** (`okx_perp`) and **53 trades-based** (`okx_perp_trades`).
 
 For a reading-order tour, see [`docs/TUTORIAL.md`](docs/TUTORIAL.md). For the dataflow architecture, see [`dataflow/README.md`](dataflow/README.md). Recent operational design notes live under [`docs/20260523`](docs/20260523), [`docs/20260524`](docs/20260524), [`docs/20260525`](docs/20260525), [`docs/20260526`](docs/20260526), and [`docs/20260528`](docs/20260528).
 
-## Architecture (v4 — ClockDriver unified flush, multi-exchange)
+## Architecture (v4 — ClockDriver unified flush, Binance)
 
 Top-level [`factorengine.engine.Engine`](factorengine/engine.py) coordinates:
 
-1. **Dataflow threads** — independent workers per exchange, each collecting one data stream:
-   - **Kline** — `KlineWorker` (OKX) / `BinanceKlineWorker`: exchange WS → adapter → `KlinePublisher` (shared round buffer).
-   - **Trades** — `TradesWorker` (OKX) / `BinanceTradesWorker`: exchange WS → per-symbol `TradesAccumulator` (shared incremental aggregator).
+1. **Dataflow threads** — Binance workers, each collecting one data stream:
+   - **Kline** — `BinanceKlineWorker`: USD-M futures WS → adapter → `KlinePublisher` (shared round buffer). Minimum interval is 1 minute.
+   - **Trades** — `BinanceTradesWorker`: USD-M `aggTrade` → per-symbol `TradesAccumulator`.
+   - **Spot** — `BinanceSpotTradesWorker`: spot `aggTrade`, keyed by the matched perp.
 2. **ClockDriver thread** — the **single aggregation center**. Fires on wall-clock aligned boundaries (`:00`, `:05`, `:10`, …), calls `flush()` on every registered worker, merges results via `_aggregate()`, optionally writes aggregate audit records, and pushes one `(merged_bars, merged_trades)` payload into `bar_queue`. Workers never touch `bar_queue`.
 3. **Runtime thread** — `bar_queue.get()` → builds `fe_runtime.BarData` (OHLCV + `ret` + optional trades fields) → `InferenceEngine.push_bars` → **signal deque**.
 4. **Main thread** — `get_factor_outputs()` (O(1)), optional `get_data()` (bar cache snapshot), `kline_stats` / `trades_stats` / `clock_stats` / `audit_stats`.
@@ -24,9 +25,10 @@ Dynamic symbol lists are supported for live engines through a staged universe up
 Trades engines also support `trade_time_mode="exchange_time"` for trades-only live flows. In this mode, trades are assigned to buckets by exchange `trade_ts_ms`, finalized after `allowed_lateness_ms`, and emitted once by `ClockDriver`. This reduces receive-time boundary skew while adding a small, configurable delay.
 
 ```
-┌─ Exchange Workers (OKX or Binance) ─────────────────────────────────┐
-│  kline thread:  Exchange WS → Collector → Adapter → Publisher       │
-│  trades thread: Exchange WS → Collector → per-symbol Accumulators   │
+┌─ Binance workers ───────────────────────────────────────────────────┐
+│  kline thread:  USD-M kline WS → Collector → Adapter → Publisher    │
+│  trades thread: USD-M aggTrade → Collector → per-symbol Accumulators│
+│  spot thread:   spot aggTrade → Collector → per-perp Accumulators   │
 └─────────────────┬──────────────────────────┬────────────────────────┘
                   │                          │
                   v                          v
@@ -52,32 +54,28 @@ Trades engines also support `trade_time_mode="exchange_time"` for trades-only li
 
 ### Supported exchanges
 
-| Exchange | `exchange=` | Kline | Trades | Min kline freq | Notes |
-|----------|-------------|-------|--------|----------------|-------|
-| **OKX** | `"okx"` (default) | `candle1s`+ | `trades` | 1 second | Full kline+trades support |
-| **Binance Futures** | `"binance"` | `kline_1m`+ | `aggTrade` | 1 minute | No sub-minute klines; use `data_source="trades"` for 1s |
+| Exchange | `exchange=` | Kline | Trades | Spot | Min kline freq | Notes |
+|----------|-------------|-------|--------|------|----------------|-------|
+| **Binance** | `"binance"` (only) | USD-M `kline_1m`+ | USD-M `aggTrade` | spot `aggTrade` | 1 minute | No sub-minute futures klines; use `data_source="trades"` for 1s |
 
 ### `data_source` (live)
 
 | Value | Workers started | Who flushes |
 |-------|----------------|-------------|
-| **`kline`** | KlineWorker | ClockDriver (kline only) |
-| **`trades`** | TradesWorker | ClockDriver (trades only); OHLCV derived from trades; supports `trade_time_mode="receive_time"` or `"exchange_time"` |
-| **`kline_trades`** | Both | ClockDriver (both); kline bars take priority per symbol, trades snapshots merged |
+| **`kline`** | `BinanceKlineWorker` plus spot | ClockDriver (kline, and spot when present) |
+| **`trades`** | `BinanceTradesWorker` plus spot | ClockDriver (trades only for futures OHLCV); supports `trade_time_mode="receive_time"` or `"exchange_time"` |
+| **`kline_trades`** | Futures kline and trades, plus spot | ClockDriver; kline bars take priority per symbol, trades snapshots merged |
 
 ### Core pieces
 
 | Area | Role |
 |------|------|
 | **`dataflow/`** | Market data collection & aggregation. See [`dataflow/README.md`](dataflow/README.md) for full architecture. |
-| **`dataflow/base_collector.py`** | `BaseCollector` ABC — shared WS reconnect logic for all collectors. |
-| **`dataflow/kline/publisher.py`** | Exchange-agnostic `KlinePublisher` — round batching, timeout, forward-fill. |
-| **`dataflow/trades/accumulator.py`** | Exchange-agnostic trades aggregation: receive-time `TradesAccumulator` plus exchange-time bucketed accumulation. |
-| **`dataflow/clock_driver.py`** | Unified wall-clock flush & aggregation center; `register(name, worker)` + `_aggregate()` → `bar_queue`. |
+| **`dataflow/clock_driver.py`** | Unified wall-clock flush & aggregation orchestrator; `register(name, worker)` + `_aggregate()` → `bar_queue`. |
+| **`dataflow/feeds/`** | Binance WS collectors, adapters, and workers: `base.py`, `binance.py`, `futures_kline/`, `futures_trades/`, `spot_trades/`. |
+| **`dataflow/aggregators/`** | Protocol-agnostic in-memory state: `kline.py` (`KlinePublisher`), `trades.py` (`TradesAccumulator`), `cache.py` (`BarCache`). |
+| **`dataflow/universe/`** | Dynamic symbol universe fetching, filtering, and diff staging/commit. |
 | **`dataflow/audit/`** | Optional aggregate audit logging: ClockDriver aggregate bars → async JSONL writer with flush and rotation controls. |
-| **`dataflow/okx/`** | OKX exchange: kline `collector` → `adapter` → `publisher` → `worker`; trades `collector` → `accumulator` → `worker`. |
-| **`dataflow/binance/`** | Binance Futures: same pattern as OKX, with `/market` WS route and `aggTrade` stream. |
-| **`dataflow/cache.py`** | Rolling `BarCache` for `get_data()` snapshots. |
 | **`factorengine.Engine`** | `exchange`, `data_source`, `factor_group` as **str or list**; **`update_symbols`**, **`get_factor_outputs`**, **`get_ready_factor_outputs`**, **`get_symbol_status`**, **`get_data`**, **stats** accessors. |
 | **`fe_ops` / `fe_runtime`** | Batch kernels + DAG streaming; **`BarData`** includes **`vwap`, `buy_vol`, `sell_vol`**; `add_input` supports those names. |
 | **`factorengine/factors/`** | `FactorRegistry`, `@register_factor` — **`okx_perp`** (70 kline factors), **`okx_perp_trades`** (53 trades factors). |
@@ -172,32 +170,10 @@ render_graph(g, "factor_0001.png")   # needs graphviz
 
 | Script | Description |
 |--------|-------------|
-| [`engine_rt_live.py`](examples/engine/staticSymbols/engine_rt_live.py) | OKX kline + factors (`data_source="kline"`). |
-| [`engine_rt_trades.py`](examples/engine/staticSymbols/engine_rt_trades.py) | OKX trades-only with 20 symbols and 53 trades factors. |
-| [`engine_rt_binance_trades.py`](examples/engine/staticSymbols/engine_rt_binance_trades.py) | **Binance Futures** trades-only, picks top 200 USDT-M perpetuals at startup and enables aggregate audit logging. |
+| [`engine_rt_binance_trades.py`](examples/engine/staticSymbols/engine_rt_binance_trades.py) | Binance Futures trades-only, picks top 200 USDT-M perpetuals at startup and enables aggregate audit logging. |
 | [`engine_rt_binance_dynamic_symbols.py`](examples/engine/dynanmicSymbols/engine_rt_binance_dynamic_symbols.py) | Binance trades-only dynamic symbol universe demo with readiness logging and aggregate audit output. |
-| [`engine_rt_okx_dynamic_symbols.py`](examples/engine/dynanmicSymbols/engine_rt_okx_dynamic_symbols.py) | OKX trades-only dynamic symbol universe demo mirroring the Binance configuration. |
 | [`engine_rt_binance_exchange_time.py`](examples/engine/timeBuckets/engine_rt_binance_exchange_time.py) | Binance trades-only exchange-time demo with `allowed_lateness_ms` and tee logging for debugging. |
 | [`engine_rt_binance_dynamic_exchange_time.py`](examples/engine/timeBuckets/engine_rt_binance_dynamic_exchange_time.py) | Binance dynamic-symbol exchange-time demo; rotates symbol lists while preserving bucket finalization semantics. |
-| [`engine_rt_okx_dynamic_exchange_time.py`](examples/engine/timeBuckets/engine_rt_okx_dynamic_exchange_time.py) | OKX dynamic-symbol exchange-time demo with OKX swap symbols and aggregate audit output. |
-
-### OKX kline example
-
-```python
-from factorengine.engine import Engine
-
-engine = Engine(
-    symbols=["BTC-USDT-SWAP", "ETH-USDT-SWAP"],
-    mode="live",
-    data_freq="5s",
-    factor_group=["okx_perp", "okx_perp_trades"],
-    num_threads=4,
-    data_source="kline_trades",
-)
-engine.start()
-factors = engine.get_factor_outputs()
-engine.stop()
-```
 
 ### Binance Futures trades example
 
@@ -286,12 +262,6 @@ python examples/verifier/verify_binance_audit_vs_kline.py \
 
 Use [`examples/verifier/run.sh`](examples/verifier/run.sh) as a ready-to-edit Binance command.
 
-The OKX verifier compares aggregate audit bars with OKX official 1m candles. Pick a fully covered UTC minute window that avoids the demo startup minute and the most recent still-settling minute:
-
-```bash
-bash examples/verifier/run_okx.sh
-```
-
 `trade_count` is displayed for context but is not part of the match decision. See [`examples/verifier/README.md`](examples/verifier/README.md) for timestamp semantics and tolerance rules.
 
 ### Dynamic symbol lists
@@ -354,7 +324,6 @@ Examples:
 ```bash
 python examples/engine/timeBuckets/engine_rt_binance_exchange_time.py
 python examples/engine/timeBuckets/engine_rt_binance_dynamic_exchange_time.py
-python examples/engine/timeBuckets/engine_rt_okx_dynamic_exchange_time.py
 ```
 
 See [`docs/20260528/exchange_time_engine_tutorial.md`](docs/20260528/exchange_time_engine_tutorial.md) for the operational walkthrough and [`docs/20260526/exchange_time_trades_aggregation_allowed_lateness.md`](docs/20260526/exchange_time_trades_aggregation_allowed_lateness.md) for the original design note.
@@ -376,10 +345,9 @@ See [`docs/20260528/exchange_time_engine_tutorial.md`](docs/20260528/exchange_ti
 pytest tests/ -v                          # full suite (1080+ tests)
 
 pytest tests/kernels/ -v                  # C++ operator alignment
-pytest tests/factors/ -v                  # registry + inference
-pytest tests/dataflow/ -v                 # kline/trades pipeline
+pytest tests/factors/ -v                  # registry + inference + trades factors
+pytest tests/dataflow/ -v                 # clock_driver, aggregators, feeds, universe
 pytest tests/runtime_engine/ -v           # engine integration
-pytest tests/trades/ -v                   # accumulator + trades factors
 pytest tests/audit/ -v                    # aggregate audit writer + ClockDriver integration
 
 python tests/kernels/benchmark/bench_ops.py
@@ -396,23 +364,14 @@ FactorEngine/
 │   ├── engine/                   # live Engine demos
 │   │   ├── timeBuckets/          # exchange-time bucket demos
 │   │   ├── staticSymbols/        # static universe demos
-│   │   └── dynanmicSymbols/      # dynamic universe demos for Binance and OKX
-│   └── verifier/                 # audit verifiers for Binance and OKX
+│   │   └── dynanmicSymbols/      # dynamic universe demos
+│   └── verifier/                 # Binance audit verifier
 ├── dataflow/
-│   ├── base_collector.py         # BaseCollector ABC (shared WS reconnect)
-│   ├── audit/                    # aggregate audit schema/config/writer
-│   ├── cache.py
-│   ├── clock_driver.py           # unified flush & aggregation center
-│   ├── kline/publisher.py        # exchange-agnostic round batching
-│   ├── trades/accumulator.py     # exchange-agnostic trades aggregation
-│   ├── okx/
-│   │   ├── common.py
-│   │   ├── kline/                # collector → adapter → publisher → worker
-│   │   └── trades/               # collector → accumulator → worker
-│   ├── binance/
-│   │   ├── common.py             # /market WS route, symbol mapping
-│   │   ├── kline/                # collector → adapter → worker (≥1m)
-│   │   └── trades/               # collector (aggTrade) → worker
+│   ├── clock_driver.py           # unified flush & aggregation orchestrator
+│   ├── aggregators/              # kline.py (KlinePublisher), trades.py (TradesAccumulator), cache.py
+│   ├── feeds/                    # base.py, binance.py, futures_kline/, futures_trades/, spot_trades/
+│   ├── universe/                 # dynamic symbol universe sources, filters, manager
+│   └── audit/                    # aggregate audit schema/config/writer
 ├── factorengine/
 │   ├── engine.py                 # Engine (exchange, data_source, factor_group)
 │   ├── factors/
