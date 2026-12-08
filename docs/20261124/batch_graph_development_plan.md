@@ -96,7 +96,7 @@ Layer 2  时间向量
 ```text
 一次 push_bars
   = 200 个任务
-  = 每个任务里 53 次标量图遍历（以 okx_perp_trades 为例）
+  = 每个任务里 53 次标量图遍历（以 binance_perp_trades 为例）
   ≠ 一个算子扫过 close[200]
 ```
 
@@ -160,7 +160,7 @@ rank / corr 这类重算子一多，标量走图更难进 1 秒
 
 对象数跟节点数走，不跟「币 × 因子」走。
 
-不能把 2000 个币并进一个标量图来省状态。每个币的滚动窗口必须分开存。一张图跨币，只适合真正的横截面因子（同一拍要同时看很多币）。当前 `okx_perp` / `okx_perp_trades` 都是单币时间序列，没有这种依赖。
+不能把 2000 个币并进一个标量图来省状态。每个币的滚动窗口必须分开存。一张图跨币，只适合真正的横截面因子（同一拍要同时看很多币）。当前 `binance_perp` / `binance_perp_trades` 都是单币时间序列，没有这种依赖。
 
 ---
 
@@ -366,7 +366,7 @@ round_bars, round_trades
 ```text
 用仿真 bar，不连交易所
 币数：200，以及能撑住的更大值（500 / 2000，视内存而定）
-因子：okx_perp_trades 全组
+因子：binance_perp_trades 全组
 线程：8
 记录：push_bars 墙钟时间、每拍 p50 / p99、进程 RSS
 ```
@@ -453,7 +453,7 @@ N 从 3 变到 2：被删币的列不再出现在输出里，其余币的窗口�
 
 ```text
 默认 Engine 行为不变
-显式打开 batch 后，okx_perp_trades 与标量引擎对齐
+显式打开 batch 后，binance_perp_trades 与标量引擎对齐
 get_factor_outputs() 的 dict 形状不变
 审计仍只写聚合 bar
 ```
@@ -461,7 +461,7 @@ get_factor_outputs() 的 dict 形状不变
 性能（仿真，8 线程，作为观察项而不是一次就卡死的门禁）：
 
 ```text
-先报告当前 okx_perp_trades × 200 币的单拍耗时
+先报告当前 binance_perp_trades × 200 币的单拍耗时
 再报告 batch 阶段 2 的同规模耗时
 最后单独报告 2000 币 × 扩充到接近 1000 因子时的单拍耗时和 RSS
 ```

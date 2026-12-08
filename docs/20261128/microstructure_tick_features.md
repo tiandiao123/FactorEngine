@@ -24,7 +24,7 @@ TFI           = buy_vol - sell_vol
 TFI_norm      = (buy_vol - sell_vol) / (buy_vol + sell_vol)
 quote_volume  = vwap * volume          # 仅当本桶 volume > 0 且 vwap 不是前向填充
 close - vwap,  high - low,  ret
-滚动 z-score / rank / RSI / MACD      # 现有 okx_perp_trades 因子
+滚动 z-score / rank / RSI / MACD      # 现有 binance_perp_trades 因子
 ```
 
 Silantyev (2019) 的 TFI、以及 T0001 的失衡 z-score，都属于这一类。

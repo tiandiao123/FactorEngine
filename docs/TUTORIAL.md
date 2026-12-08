@@ -87,8 +87,8 @@ This is the main Python package.
 
 - `engine.py`: the top-level `Engine` class. Live data comes from Binance. If you want to understand how the system boots, start here.
 - `factors/`: factor registration, factor discovery, and graph visualization.
-  - `okx_perp/`: 70 kline-based factors (inputs: close, volume, open, high, low, ret)
-  - `okx_perp_trades/`: 53 trades-based factors (inputs: vwap, buy_vol, sell_vol, plus OHLCV)
+  - `binance_perp/`: 70 kline-based factors (inputs: close, volume, open, high, low, ret)
+  - `binance_perp_trades/`: 53 trades-based factors (inputs: vwap, buy_vol, sell_vol, plus OHLCV)
 
 ### `dataflow/`
 
@@ -190,8 +190,8 @@ Key pieces:
 
 - `registry.py`: the `FactorRegistry` and `@register_factor` decorator
 - `visualize.py`: ASCII, DOT, and PNG graph rendering helpers
-- `okx_perp/`: 70 kline-based factors (inputs: close, volume, open, high, low, ret)
-- `okx_perp_trades/`: 53 trades-based factors (inputs: vwap, buy_vol, sell_vol)
+- `binance_perp/`: 70 kline-based factors (inputs: close, volume, open, high, low, ret)
+- `binance_perp_trades/`: 53 trades-based factors (inputs: vwap, buy_vol, sell_vol)
 
 The registry does not execute factors itself. Its job is to discover builder functions and return compiled `FactorGraph` objects that are later handed to `fe_runtime`.
 
@@ -388,7 +388,7 @@ engine = Engine(
     exchange="binance",
     data_source="trades",
     data_freq="5s",
-    factor_group=["okx_perp_trades"],
+    factor_group=["binance_perp_trades"],
     trade_time_mode="exchange_time",
     allowed_lateness_ms=200,
 )
@@ -651,7 +651,7 @@ After reading this tutorial, the most useful follow-up is usually one of these:
 1. Run `examples/engine/staticSymbols/engine_rt_binance_trades.py` to see real-time factor computation with live Binance Futures data.
 2. Run `examples/engine/timeBuckets/engine_rt_binance_exchange_time.py` to see exchange-time trades bucketing.
 3. Open `factorengine/engine.py` and trace `Engine.start()` → `_init_live()` → ClockDriver wiring.
-4. Pick one factor group under `factorengine/factors/okx_perp/` and follow how it becomes a compiled `FactorGraph`.
+4. Pick one factor group under `factorengine/factors/binance_perp/` and follow how it becomes a compiled `FactorGraph`.
 5. Read `docs/20260524/aggregate_audit_implementation.md` for the audit call flow.
 6. Run `examples/verifier/run.sh` after you have a local audit file.
 7. Read `docs/20260504/binance_dataflow_design.md` for how the Binance collectors were added.

@@ -4,7 +4,7 @@
 
 Real-time factor stack for **quantitative trading**: Python **market data collection** (Binance Futures and spot), **33 C++ operator kernels** (`fe_ops`, pybind11), and a **DAG streaming runtime** (`fe_runtime`) that evaluates compiled factor graphs bar-by-bar with minimal Python overhead in the hot path.
 
-**123 factors** across two groups: **70 kline-based** (`okx_perp`) and **53 trades-based** (`okx_perp_trades`).
+**123 factors** across two groups: **70 kline-based** (`binance_perp`) and **53 trades-based** (`binance_perp_trades`).
 
 For a reading-order tour, see [`docs/TUTORIAL.md`](docs/TUTORIAL.md). For the dataflow architecture, see [`dataflow/README.md`](dataflow/README.md). Recent operational design notes live under [`docs/20260523`](docs/20260523), [`docs/20260524`](docs/20260524), [`docs/20260525`](docs/20260525), [`docs/20260526`](docs/20260526), and [`docs/20260528`](docs/20260528).
 
@@ -78,7 +78,7 @@ Trades engines also support `trade_time_mode="exchange_time"` for trades-only li
 | **`dataflow/audit/`** | Optional aggregate audit logging: ClockDriver aggregate bars → async JSONL writer with flush and rotation controls. |
 | **`factorengine.Engine`** | `exchange`, `data_source`, `factor_group` as **str or list**; **`update_symbols`**, **`get_factor_outputs`**, **`get_ready_factor_outputs`**, **`get_symbol_status`**, **`get_data`**, **stats** accessors. |
 | **`fe_ops` / `fe_runtime`** | Batch kernels + DAG streaming; **`BarData`** includes **`vwap`, `buy_vol`, `sell_vol`**; `add_input` supports those names. |
-| **`factorengine/factors/`** | `FactorRegistry`, `@register_factor` — **`okx_perp`** (70 kline factors), **`okx_perp_trades`** (53 trades factors). |
+| **`factorengine/factors/`** | `FactorRegistry`, `@register_factor` — **`binance_perp`** (70 kline factors), **`binance_perp_trades`** (53 trades factors). |
 
 Design references: [`docs/20260504/binance_dataflow_design.md`](docs/20260504/binance_dataflow_design.md), [`docs/20260505/trades_aggfeatures_plan.md`](docs/20260505/trades_aggfeatures_plan.md), [`docs/20260523/dynamic_symbol_list_design.md`](docs/20260523/dynamic_symbol_list_design.md), [`docs/20260525/dynamic_symbol_end_to_end_flow.md`](docs/20260525/dynamic_symbol_end_to_end_flow.md), [`docs/20260526/exchange_time_trades_aggregation_allowed_lateness.md`](docs/20260526/exchange_time_trades_aggregation_allowed_lateness.md), [`docs/20260528/exchange_time_engine_tutorial.md`](docs/20260528/exchange_time_engine_tutorial.md).
 
@@ -126,10 +126,10 @@ print(g.output())
 from factorengine.factors import FactorRegistry
 
 reg = FactorRegistry()
-reg.load_group("okx_perp")          # 70 kline-based factors
-reg.load_group("okx_perp_trades")   # 53 trades-based factors
-graphs_k = reg.build_group("okx_perp")
-graphs_t = reg.build_group("okx_perp_trades")
+reg.load_group("binance_perp")          # 70 kline-based factors
+reg.load_group("binance_perp_trades")   # 53 trades-based factors
+graphs_k = reg.build_group("binance_perp")
+graphs_t = reg.build_group("binance_perp_trades")
 ```
 
 ### `InferenceEngine`
@@ -139,12 +139,12 @@ import fe_runtime as rt
 from factorengine.factors import FactorRegistry
 
 reg = FactorRegistry()
-reg.load_group("okx_perp")
+reg.load_group("binance_perp")
 
 engine = rt.InferenceEngine()
 for sym in ["BTC-USDT-SWAP", "ETH-USDT-SWAP"]:
     engine.add_symbol(sym)
-    for fid, graph in reg.build_group("okx_perp").items():
+    for fid, graph in reg.build_group("binance_perp").items():
         engine.add_factor(sym, fid, graph)
 
 for i in range(n):
@@ -161,7 +161,7 @@ Batch path: `engine.push_bars({sym: rt.BarData(close, vol, o, h, l, ret, vwap, b
 ```python
 from factorengine.factors.visualize import print_graph, to_dot, render_graph
 
-g = reg.build("0001", group="okx_perp")
+g = reg.build("0001", group="binance_perp")
 print_graph(g)
 render_graph(g, "factor_0001.png")   # needs graphviz
 ```
@@ -185,7 +185,7 @@ engine = Engine(
     mode="live",
     exchange="binance",         # Binance Futures (USDT-M)
     data_freq="1s",
-    factor_group=["okx_perp_trades"],
+    factor_group=["binance_perp_trades"],
     num_threads=4,
     data_source="trades",       # aggTrade → OHLCV + vwap/buy/sell
 )
@@ -202,7 +202,7 @@ engine = Engine(
     mode="live",
     exchange="binance",
     data_freq="60s",            # minimum 1m for Binance klines
-    factor_group=["okx_perp"],
+    factor_group=["binance_perp"],
     data_source="kline",
 )
 ```
@@ -222,7 +222,7 @@ engine = Engine(
     mode="live",
     exchange="binance",
     data_freq="5s",
-    factor_group=["okx_perp_trades"],
+    factor_group=["binance_perp_trades"],
     data_source="trades",
     audit_config=AuditConfig(
         enabled=True,
@@ -296,7 +296,7 @@ engine = Engine(
     mode="live",
     exchange="binance",
     data_freq="1s",
-    factor_group=["okx_perp_trades"],
+    factor_group=["binance_perp_trades"],
     data_source="trades",
     trade_time_mode="exchange_time",
     allowed_lateness_ms=200,
@@ -376,8 +376,8 @@ FactorEngine/
 │   ├── engine.py                 # Engine (exchange, data_source, factor_group)
 │   ├── factors/
 │   │   ├── registry.py           # FactorRegistry, @register_factor
-│   │   ├── okx_perp/             # 70 kline-based factors
-│   │   └── okx_perp_trades/      # 53 trades-based factors
+│   │   ├── binance_perp/             # 70 kline-based factors
+│   │   └── binance_perp_trades/      # 53 trades-based factors
 ├── native/                       # CMake: fe_ops + fe_runtime
 └── tests/
     ├── audit/

@@ -37,14 +37,14 @@ that pushes aggregated data to bar_queue.  Workers never touch bar_queue.
 Usage (live trades-only — Binance Futures):
     engine = Engine(symbols=["BTC-USDT", "ETH-USDT"], mode="live",
                     data_freq="1s",
-                    factor_group="okx_perp_trades", data_source="trades",
+                    factor_group="binance_perp_trades", data_source="trades",
                     num_threads=4)
     engine.start()
 
 Usage (live kline — Binance Futures, 1m or slower):
     engine = Engine(symbols=["BTC-USDT", "ETH-USDT"], mode="live",
                     data_freq="1m", data_source="kline",
-                    factor_group="okx_perp", num_threads=4)
+                    factor_group="binance_perp", num_threads=4)
     engine.start()
 """
 

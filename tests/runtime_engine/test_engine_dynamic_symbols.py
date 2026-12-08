@@ -13,7 +13,7 @@ def test_runtime_loop_handles_structured_bars_and_filters_active_symbols():
     engine = Engine(
         symbols=["BTC-USDT-SWAP", "ETH-USDT-SWAP"],
         mode="live",
-        factor_group="okx_perp",
+        factor_group="binance_perp",
         num_threads=1,
     )
     btc = "BTC-USDT-SWAP"
@@ -49,7 +49,7 @@ def test_runtime_loop_consumes_symbol_diff_control_message_before_next_bar():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
         mode="live",
-        factor_group="okx_perp",
+        factor_group="binance_perp",
         num_threads=1,
     )
     sym = "BTC-USDT-SWAP"
@@ -84,7 +84,7 @@ def test_runtime_symbol_diff_physically_updates_cpp_runtime_symbols():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
         mode="live",
-        factor_group="okx_perp",
+        factor_group="binance_perp",
         num_threads=1,
         enable_dynamic_symbols=True,
     )
@@ -130,7 +130,7 @@ def test_engine_exposes_symbol_status_and_ready_only_outputs():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
         mode="live",
-        factor_group="okx_perp",
+        factor_group="binance_perp",
         num_threads=1,
     )
     sym = "BTC-USDT-SWAP"
@@ -190,7 +190,7 @@ def test_clockdriver_commit_enqueues_symbol_diff_after_bar_payload():
         exchange="binance",
         data_source="trades",
         data_freq="1s",
-        factor_group="okx_perp_trades",
+        factor_group="binance_perp_trades",
         num_threads=1,
         enable_dynamic_symbols=True,
     )

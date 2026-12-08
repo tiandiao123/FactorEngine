@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 import fe_runtime as rt
-from factorengine.factors.okx_perp.factor_bank import (
+from factorengine.factors.binance_perp.factor_bank import (
     build_factor_0002, build_factor_0003, build_factor_0004,
     build_factor_0005, build_factor_0007, build_factor_0009,
     build_factor_0011, build_factor_0012, build_factor_0013,

@@ -128,7 +128,7 @@ engine = Engine(
     mode="live",
     data_freq="1m",
     data_source="kline",
-    factor_group="okx_perp",
+    factor_group="binance_perp",
 )
 engine.start()
 

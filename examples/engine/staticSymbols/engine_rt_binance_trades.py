@@ -35,7 +35,7 @@ PRINT_TOP_K = 8           # only show this many symbols in detail
 AUDIT_ENABLED = True
 AUDIT_ROOT = "data/audit/binance_trades_demo"
 
-# Longest rolling window used by the okx_perp_trades factor bank
+# Longest rolling window used by the binance_perp_trades factor bank
 # (TS_ZSCORE/TS_RANK with window=120). Until ~120 bars accumulate, most
 # rolling-stat factors emit 0.0 because their buffers are still warming.
 WARMUP_BARS = 120
@@ -90,7 +90,7 @@ engine = Engine(
     mode="live",
     exchange="binance",
     data_freq=DATA_FREQ,
-    factor_group=["okx_perp_trades"],
+    factor_group=["binance_perp_trades"],
     num_threads=NUM_THREADS,
     bar_window_length=BAR_WINDOW,
     data_source="trades",

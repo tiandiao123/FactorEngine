@@ -80,7 +80,7 @@ class TestBinanceKlineValidation:
             exchange="binance",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
         )
         assert engine.exchange == "binance"
@@ -94,7 +94,7 @@ class TestBinanceKlineValidation:
             exchange="binance",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
             trade_time_mode="exchange_time",
             allowed_lateness_ms=750,
@@ -117,7 +117,7 @@ class TestBinanceKlineValidation:
             exchange="binance",
             data_source="kline",
             data_freq="1min",
-            factor_group="okx_perp",
+            factor_group="binance_perp",
             num_threads=1,
         )
         assert engine.exchange == "binance"
@@ -132,7 +132,7 @@ class TestBinanceKlineValidation:
             exchange="binance",
             data_source="kline_trades",
             data_freq="1min",
-            factor_group=["okx_perp", "okx_perp_trades"],
+            factor_group=["binance_perp", "binance_perp_trades"],
             num_threads=1,
         )
         assert engine.exchange == "binance"
@@ -151,7 +151,7 @@ class TestBinanceTradesRuntimeLoop:
             exchange="binance",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
         )
         sym = "BTC-USDT"
@@ -204,7 +204,7 @@ class TestBinanceTradesRuntimeLoop:
             exchange="binance",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
         )
 
@@ -255,7 +255,7 @@ class TestBinanceTradesRuntimeLoop:
             exchange="binance",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
         )
         sym = "1000PEPE-USDT"
@@ -298,7 +298,7 @@ class TestBinanceTradesRuntimeLoop:
             exchange="binance",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
         )
         assert engine._funding_worker is not None

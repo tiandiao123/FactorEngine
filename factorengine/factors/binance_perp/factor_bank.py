@@ -1,8 +1,8 @@
 """
-OKX Perpetual factor builders.
+Binance Perpetual factor builders.
 
 Factors derived from crypto kbar data (close, volume, open, high, low).
-Add new factors by adding @register_factor("okx_perp", "XXXX") functions.
+Add new factors by adding @register_factor("binance_perp", "XXXX") functions.
 
 Source: skydiscover/skygen/factorgen/cryptokbar/crypto_factor_inference/
         rewritten_factor_bank/factors/
@@ -18,7 +18,7 @@ Op = rt.Op
 #  0001: Price deviation from MA, normalized by volatility
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0001")
+@register_factor("binance_perp", "0001")
 def build_factor_0001() -> rt.FactorGraph:
     """Div(Sub(close, Ma(close, 120)), TsStd(close, 60))"""
     g = rt.FactorGraph()
@@ -35,7 +35,7 @@ def build_factor_0001() -> rt.FactorGraph:
 #  0002: Volatility-Normalized Reversal with Volume Confirmation
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0002")
+@register_factor("binance_perp", "0002")
 def build_factor_0002() -> rt.FactorGraph:
     """Div(Div(TsDiff(Log(close),30), TsStd(TsDiff(Log(close),1),120)),
            Neg(TsRank(volume,240)))"""
@@ -58,7 +58,7 @@ def build_factor_0002() -> rt.FactorGraph:
 #  0003: Volatility-Adjusted Velocity Divergence
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0003")
+@register_factor("binance_perp", "0003")
 def build_factor_0003() -> rt.FactorGraph:
     """Mul(TsRank(Div(TsDiff(Log(close),15), TsStd(TsDiff(Log(close),1),60)), 240),
            TsRank(Div(Abs(TsDiff(Log(close),15)), SLog1p(Ma(volume,30))), 240))"""
@@ -85,7 +85,7 @@ def build_factor_0003() -> rt.FactorGraph:
 #  0004: Volatility-Adjusted RSI variant
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0004")
+@register_factor("binance_perp", "0004")
 def build_factor_0004() -> rt.FactorGraph:
     """Neg(TsRank(Mul(Div(TsDiff(Log(close),5), TsStd(TsDiff(Log(close),5),60)),
                       Div(Abs(TsDiff(Log(close),30)),
@@ -111,7 +111,7 @@ def build_factor_0004() -> rt.FactorGraph:
 #  0005: Volume-Momentum Divergence with Volatility Regime
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0005")
+@register_factor("binance_perp", "0005")
 def build_factor_0005() -> rt.FactorGraph:
     """TsRank(Mul(Neg(Corr(TsDiff(Log(close),1),
          TsDiff(Ema(Log(volume),5),1),120)),
@@ -138,7 +138,7 @@ def build_factor_0005() -> rt.FactorGraph:
 #  0007: Volume-Price Divergence Reversal (VPDR)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0007")
+@register_factor("binance_perp", "0007")
 def build_factor_0007() -> rt.FactorGraph:
     """Neg(Mul(Sub(TsRank(TsDiff(Log(close),30),240),
                    TsRank(Div(Ma(volume,30),Ma(volume,120)),240)),
@@ -167,7 +167,7 @@ def build_factor_0007() -> rt.FactorGraph:
 #  0009: Intraday Range Compression Breakout
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0009")
+@register_factor("binance_perp", "0009")
 def build_factor_0009() -> rt.FactorGraph:
     """Tanh(Div(TsZscore(Mul(Sub(Div(Sub(close,TsMin(low,30)),
        Sub(TsMax(high,30),TsMin(low,30))),0.5),
@@ -195,7 +195,7 @@ def build_factor_0009() -> rt.FactorGraph:
 #  0010: Volume-Price Convexity Divergence
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0010")
+@register_factor("binance_perp", "0010")
 def build_factor_0010() -> rt.FactorGraph:
     """Neg(TsRank(Div(price_convexity, SLog1p(vol_surge)), 180))"""
     g = rt.FactorGraph()
@@ -220,7 +220,7 @@ def build_factor_0010() -> rt.FactorGraph:
 #  0011: Price-Volume Correlation Divergence
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0011")
+@register_factor("binance_perp", "0011")
 def build_factor_0011() -> rt.FactorGraph:
     """Mul(Neg(TsRank(Corr(TsDiff(Log(close),5),TsDiff(SLog1p(volume),5),60),120)),
            TsRank(TsStd(TsDiff(Log(close),1),15),120))"""
@@ -245,7 +245,7 @@ def build_factor_0011() -> rt.FactorGraph:
 #  0012: Liquidity-Adjusted Volatility Compression
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0012")
+@register_factor("binance_perp", "0012")
 def build_factor_0012() -> rt.FactorGraph:
     """Neg(Mul(TsDiff(Log(close),60),
               TsRank(Div(Div(TsStd(close,15),TsStd(close,240)),
@@ -274,7 +274,7 @@ def build_factor_0012() -> rt.FactorGraph:
 #  0013: Volatility-Adjusted Relative Strength Efficiency
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0013")
+@register_factor("binance_perp", "0013")
 def build_factor_0013() -> rt.FactorGraph:
     """TsZscore(Mul(Div(TsDiff(Log(close),60),TsStd(TsDiff(Log(close),1),60)),
                     TsRank(Div(TsStd(TsDiff(Log(close),1),30),
@@ -300,7 +300,7 @@ def build_factor_0013() -> rt.FactorGraph:
 #  0014: Volume-Weighted Price Volatility Asymmetry
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0014")
+@register_factor("binance_perp", "0014")
 def build_factor_0014() -> rt.FactorGraph:
     """Neg(Mul(TsZscore(TsDiff(close,60),120),
               TsRank(Div(TsStd(TsDiff(Log(close),1),30),
@@ -326,7 +326,7 @@ def build_factor_0014() -> rt.FactorGraph:
 #  0015: Liquidity-Adjusted Price Efficiency
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0015")
+@register_factor("binance_perp", "0015")
 def build_factor_0015() -> rt.FactorGraph:
     """Neg(Mul(Sub(TsRank(Ma(Div(Div(Sub(high,low),close),SLog1p(volume)),20),240),0.5),
               Sub(TsRank(TsDiff(Log(close),60),360),0.5)))"""
@@ -355,7 +355,7 @@ def build_factor_0015() -> rt.FactorGraph:
 #  0016: Liquidity-Adjusted Volatility Compression (LAVC)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0016")
+@register_factor("binance_perp", "0016")
 def build_factor_0016() -> rt.FactorGraph:
     """Neg(Mul(Div(TsRank(Div(Ma(volume,60),Ma(volume,360)),360),
                    SLog1p(Div(Ma(Div(Sub(high,low),close),30),
@@ -385,7 +385,7 @@ def build_factor_0016() -> rt.FactorGraph:
 #  0018: Intraday Momentum Decay
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0018")
+@register_factor("binance_perp", "0018")
 def build_factor_0018() -> rt.FactorGraph:
     """Neg(TsZscore(TsDiff(Ema(Div(Ema(TsDiff(Log(close),1),20),
                                     Ema(SLog1p(volume),20)),15),45),360))"""
@@ -410,7 +410,7 @@ def build_factor_0018() -> rt.FactorGraph:
 #  0019: Volume-Price Convexity Divergence (VPCD)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0019")
+@register_factor("binance_perp", "0019")
 def build_factor_0019() -> rt.FactorGraph:
     """Neg(Mul(TsRank(Sub(Ma(TsDiff(Log(close),1),10),
                           Ma(TsDiff(Log(close),1),60)),240),
@@ -437,7 +437,7 @@ def build_factor_0019() -> rt.FactorGraph:
 #  0020: Intraday Range Efficiency with Volume Decay
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0020")
+@register_factor("binance_perp", "0020")
 def build_factor_0020() -> rt.FactorGraph:
     """Neg(TsZscore(Mul(Sub(range_pos, 0.5), vol_ratio), 240))"""
     g = rt.FactorGraph()
@@ -464,7 +464,7 @@ def build_factor_0020() -> rt.FactorGraph:
 #  0022: Relative Volatility Compression and Expansion
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0022")
+@register_factor("binance_perp", "0022")
 def build_factor_0022() -> rt.FactorGraph:
     """Mul(TsRank(Div(Sub(TsMax(high,15),TsMin(low,15)),
                       Mul(close,TsStd(TsDiff(Log(close),1),120))),120),
@@ -498,7 +498,7 @@ def build_factor_0022() -> rt.FactorGraph:
 #  0023: Signed Volume Impulse Decay
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0023")
+@register_factor("binance_perp", "0023")
 def build_factor_0023() -> rt.FactorGraph:
     """Neg(TsRank(Div(TsSum(Mul(volume,ret),30),
                       TsSum(Abs(Mul(volume,ret)),180)),360))"""
@@ -520,7 +520,7 @@ def build_factor_0023() -> rt.FactorGraph:
 #  0024: Intraday Momentum Exhaustion via Price Efficiency Decay
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0024")
+@register_factor("binance_perp", "0024")
 def build_factor_0024() -> rt.FactorGraph:
     """Neg(Div(Div(TsDiff(Log(close),20),TsStd(TsDiff(Log(close),1),20)),
               Ma(TsStd(TsDiff(Log(close),1),120),30)))"""
@@ -543,7 +543,7 @@ def build_factor_0024() -> rt.FactorGraph:
 #  0025: Relative Volatility Compression Breakout
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0025")
+@register_factor("binance_perp", "0025")
 def build_factor_0025() -> rt.FactorGraph:
     """Neg(Mul(Mul(TsZscore(TsDiff(Log(close),15),120),
                    Div(Sub(close,TsMin(low,60)),Sub(TsMax(high,60),TsMin(low,60)))),
@@ -573,7 +573,7 @@ def build_factor_0025() -> rt.FactorGraph:
 #  0026: Order Flow Imbalance Persistence
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0026")
+@register_factor("binance_perp", "0026")
 def build_factor_0026() -> rt.FactorGraph:
     """Neg(Tanh(TsZscore(TsSum(Mul(TsDiff(Log(close),1),SLog1p(volume)),60),360)))"""
     g = rt.FactorGraph()
@@ -595,7 +595,7 @@ def build_factor_0026() -> rt.FactorGraph:
 #  0028: Volume-Weighted Price Convexity
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0028")
+@register_factor("binance_perp", "0028")
 def build_factor_0028() -> rt.FactorGraph:
     """Mul(Mul(TsDiff(Log(close),60),
               Neg(TsRank(Div(Abs(TsDiff(close,120)),
@@ -625,7 +625,7 @@ def build_factor_0028() -> rt.FactorGraph:
 #  0029: Volume-Weighted Price Convexity (acceleration)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0029")
+@register_factor("binance_perp", "0029")
 def build_factor_0029() -> rt.FactorGraph:
     """Neg(Mul(Div(Sub(TsDiff(Log(close),15),
                        Div(TsDiff(Log(close),45),3)),
@@ -653,7 +653,7 @@ def build_factor_0029() -> rt.FactorGraph:
 #  0050: Volume-price rank correlation
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0050")
+@register_factor("binance_perp", "0050")
 def build_factor_0050() -> rt.FactorGraph:
     """Neg(Corr(TsRank(pct_change(close), 30), TsRank(volume, 30), 120))"""
     g = rt.FactorGraph()
@@ -672,7 +672,7 @@ def build_factor_0050() -> rt.FactorGraph:
 #  0100: Volume-Price Divergence Reversal
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0100")
+@register_factor("binance_perp", "0100")
 def build_factor_0100() -> rt.FactorGraph:
     """Neg(Div(Ma(Sub(TsRank(close,180), TsRank(vol,180)), 30),
               TsStd(Sub(TsRank(close,180), TsRank(vol,180)), 360)))"""
@@ -694,7 +694,7 @@ def build_factor_0100() -> rt.FactorGraph:
 #  0031: Volume-Price Divergence Regime
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0031")
+@register_factor("binance_perp", "0031")
 def build_factor_0031() -> rt.FactorGraph:
     """Neg(TsRank(Tanh(Mul(TsZscore(Ma(ret,30),360),
                            Corr(Abs(ret),volume,120))),240))"""
@@ -716,7 +716,7 @@ def build_factor_0031() -> rt.FactorGraph:
 #  0032: Liquidity-Adjusted Volatility Compression (range-based)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0032")
+@register_factor("binance_perp", "0032")
 def build_factor_0032() -> rt.FactorGraph:
     """Mul(TsDiff(Log(close),30),
            Sub(1, TsRank(Div(Div(Sub(high,low),close),
@@ -742,7 +742,7 @@ def build_factor_0032() -> rt.FactorGraph:
 #  0033: Relative Volatility Efficiency
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0033")
+@register_factor("binance_perp", "0033")
 def build_factor_0033() -> rt.FactorGraph:
     """Neg(Mul(Mul(TsRank(Div(Abs(TsDiff(Log(close),30)),TsStd(TsDiff(Log(close),1),30)),720),
                    TsRank(Div(Ma(volume,30),Ma(volume,240)),720)),
@@ -771,7 +771,7 @@ def build_factor_0033() -> rt.FactorGraph:
 #  0034: Liquidity-Adjusted Volatility Compression (corr-based)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0034")
+@register_factor("binance_perp", "0034")
 def build_factor_0034() -> rt.FactorGraph:
     """Neg(Mul(TsZscore(TsDiff(Log(close),60),120),
               Mul(Inv(Div(TsStd(TsDiff(Log(close),1),30),
@@ -800,7 +800,7 @@ def build_factor_0034() -> rt.FactorGraph:
 #  0035: EMA crossover momentum
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0035")
+@register_factor("binance_perp", "0035")
 def build_factor_0035() -> rt.FactorGraph:
     """Div(Sub(Ema(close, 10), Ema(close, 60)), TsStd(close, 60))"""
     g = rt.FactorGraph()
@@ -818,7 +818,7 @@ def build_factor_0035() -> rt.FactorGraph:
 #  0036: Volume surge z-score
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0036")
+@register_factor("binance_perp", "0036")
 def build_factor_0036() -> rt.FactorGraph:
     """TsZscore(SLog1p(volume), 120)"""
     g = rt.FactorGraph()
@@ -833,7 +833,7 @@ def build_factor_0036() -> rt.FactorGraph:
 #  0037: High-low range normalized by MA
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0037")
+@register_factor("binance_perp", "0037")
 def build_factor_0037() -> rt.FactorGraph:
     """Neg(TsZscore(Div(Sub(high, low), Ma(close, 30)), 120))"""
     g = rt.FactorGraph()
@@ -852,7 +852,7 @@ def build_factor_0037() -> rt.FactorGraph:
 #  0038: Return autocorrelation (lag 5)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0038")
+@register_factor("binance_perp", "0038")
 def build_factor_0038() -> rt.FactorGraph:
     """Neg(Autocorr(TsDiff(Log(close), 1), 60, 5))"""
     g = rt.FactorGraph()
@@ -869,7 +869,7 @@ def build_factor_0038() -> rt.FactorGraph:
 #  0039: Volume-weighted return rank
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0039")
+@register_factor("binance_perp", "0039")
 def build_factor_0039() -> rt.FactorGraph:
     """Neg(TsRank(Mul(TsDiff(Log(close), 1), SLog1p(volume)), 60))"""
     g = rt.FactorGraph()
@@ -888,7 +888,7 @@ def build_factor_0039() -> rt.FactorGraph:
 #  0040: Realized variance ratio (short vs long)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0040")
+@register_factor("binance_perp", "0040")
 def build_factor_0040() -> rt.FactorGraph:
     """Neg(Div(TsStd(TsDiff(Log(close), 1), 15), TsStd(TsDiff(Log(close), 1), 120)))"""
     g = rt.FactorGraph()
@@ -906,7 +906,7 @@ def build_factor_0040() -> rt.FactorGraph:
 #  0041: Close position within Bollinger Band
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0041")
+@register_factor("binance_perp", "0041")
 def build_factor_0041() -> rt.FactorGraph:
     """Div(Sub(close, Ma(close, 60)), TsStd(close, 60))"""
     g = rt.FactorGraph()
@@ -923,7 +923,7 @@ def build_factor_0041() -> rt.FactorGraph:
 #  0042: Momentum-volume correlation
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0042")
+@register_factor("binance_perp", "0042")
 def build_factor_0042() -> rt.FactorGraph:
     """Neg(Corr(TsDiff(Log(close), 5), SLog1p(volume), 60))"""
     g = rt.FactorGraph()
@@ -941,7 +941,7 @@ def build_factor_0042() -> rt.FactorGraph:
 #  0043: Close relative to rolling min-max range
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0043")
+@register_factor("binance_perp", "0043")
 def build_factor_0043() -> rt.FactorGraph:
     """Sub(Div(Sub(close, TsMin(low, 60)), Sub(TsMax(high, 60), TsMin(low, 60))), 0.5)"""
     g = rt.FactorGraph()
@@ -962,7 +962,7 @@ def build_factor_0043() -> rt.FactorGraph:
 #  0044: Intraday range efficiency
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0044")
+@register_factor("binance_perp", "0044")
 def build_factor_0044() -> rt.FactorGraph:
     """TsZscore(Div(Abs(TsDiff(close, 1)), Sub(high, low)), 60)"""
     g = rt.FactorGraph()
@@ -981,7 +981,7 @@ def build_factor_0044() -> rt.FactorGraph:
 #  0045: Cumulative return rank reversal
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0045")
+@register_factor("binance_perp", "0045")
 def build_factor_0045() -> rt.FactorGraph:
     """Neg(TsRank(TsDiff(Log(close), 30), 120))"""
     g = rt.FactorGraph()
@@ -997,7 +997,7 @@ def build_factor_0045() -> rt.FactorGraph:
 #  0046: Volume-adjusted price deviation (EMA)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0046")
+@register_factor("binance_perp", "0046")
 def build_factor_0046() -> rt.FactorGraph:
     """Mul(Div(Sub(close, Ema(close, 30)), Ema(close, 30)), TsRank(volume, 30))"""
     g = rt.FactorGraph()
@@ -1015,7 +1015,7 @@ def build_factor_0046() -> rt.FactorGraph:
 #  0047: Return dispersion ratio
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0047")
+@register_factor("binance_perp", "0047")
 def build_factor_0047() -> rt.FactorGraph:
     """Neg(Div(TsSum(Abs(TsDiff(Log(close), 1)), 30), Abs(TsDiff(Log(close), 30))))"""
     g = rt.FactorGraph()
@@ -1034,7 +1034,7 @@ def build_factor_0047() -> rt.FactorGraph:
 #  0048: Tail ratio (max drawdown vs max rally)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0048")
+@register_factor("binance_perp", "0048")
 def build_factor_0048() -> rt.FactorGraph:
     """Div(TsMin(TsDiff(Log(close), 1), 60), Neg(TsMax(TsDiff(Log(close), 1), 60)))"""
     g = rt.FactorGraph()
@@ -1053,7 +1053,7 @@ def build_factor_0048() -> rt.FactorGraph:
 #  0049: Mean reversion intensity (Hurst proxy)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0049")
+@register_factor("binance_perp", "0049")
 def build_factor_0049() -> rt.FactorGraph:
     """Sub(Div(TsStd(TsDiff(close, 10), 30), Mul(TsStd(TsDiff(close, 1), 30), 3.16)), 1.0)"""
     g = rt.FactorGraph()
@@ -1073,7 +1073,7 @@ def build_factor_0049() -> rt.FactorGraph:
 #  0051: Volume-price rank divergence
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0051")
+@register_factor("binance_perp", "0051")
 def build_factor_0051() -> rt.FactorGraph:
     """Sub(TsRank(close, 60), TsRank(volume, 60))"""
     g = rt.FactorGraph()
@@ -1090,7 +1090,7 @@ def build_factor_0051() -> rt.FactorGraph:
 #  0052: Smoothed return z-score (EMA-based)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0052")
+@register_factor("binance_perp", "0052")
 def build_factor_0052() -> rt.FactorGraph:
     """TsZscore(Ema(TsDiff(Log(close), 1), 10), 120)"""
     g = rt.FactorGraph()
@@ -1107,7 +1107,7 @@ def build_factor_0052() -> rt.FactorGraph:
 #  0053: Volatility of volume
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0053")
+@register_factor("binance_perp", "0053")
 def build_factor_0053() -> rt.FactorGraph:
     """Neg(TsZscore(TsStd(SLog1p(volume), 30), 120))"""
     g = rt.FactorGraph()
@@ -1123,7 +1123,7 @@ def build_factor_0053() -> rt.FactorGraph:
 #  0054: High breakout momentum
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0054")
+@register_factor("binance_perp", "0054")
 def build_factor_0054() -> rt.FactorGraph:
     """Div(Sub(close, TsMax(high, 30)), TsStd(close, 30))"""
     g = rt.FactorGraph()
@@ -1141,7 +1141,7 @@ def build_factor_0054() -> rt.FactorGraph:
 #  0055: Short-term reversal with volume filter
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0055")
+@register_factor("binance_perp", "0055")
 def build_factor_0055() -> rt.FactorGraph:
     """Neg(Mul(TsDiff(Log(close), 5), Div(Ma(volume, 5), Ma(volume, 60))))"""
     g = rt.FactorGraph()
@@ -1161,7 +1161,7 @@ def build_factor_0055() -> rt.FactorGraph:
 #  0056: Close-to-low ratio ranked
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0056")
+@register_factor("binance_perp", "0056")
 def build_factor_0056() -> rt.FactorGraph:
     """Neg(TsRank(Div(Sub(close, low), Sub(high, low)), 60))"""
     g = rt.FactorGraph()
@@ -1180,7 +1180,7 @@ def build_factor_0056() -> rt.FactorGraph:
 #  0057: Delayed momentum divergence
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0057")
+@register_factor("binance_perp", "0057")
 def build_factor_0057() -> rt.FactorGraph:
     """Sub(TsDiff(Log(close), 5), Delay(TsDiff(Log(close), 5), 10))"""
     g = rt.FactorGraph()
@@ -1197,7 +1197,7 @@ def build_factor_0057() -> rt.FactorGraph:
 #  0058: Abs return rank correlation with volume
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0058")
+@register_factor("binance_perp", "0058")
 def build_factor_0058() -> rt.FactorGraph:
     """Neg(Corr(TsRank(Abs(TsDiff(Log(close), 1)), 30), TsRank(volume, 30), 60))"""
     g = rt.FactorGraph()
@@ -1217,7 +1217,7 @@ def build_factor_0058() -> rt.FactorGraph:
 #  0059: Relative strength (EMA 10 vs EMA 120)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0059")
+@register_factor("binance_perp", "0059")
 def build_factor_0059() -> rt.FactorGraph:
     """TsZscore(Div(Ema(close, 10), Ema(close, 120)), 60)"""
     g = rt.FactorGraph()
@@ -1234,7 +1234,7 @@ def build_factor_0059() -> rt.FactorGraph:
 #  0060: Signed volume impulse
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0060")
+@register_factor("binance_perp", "0060")
 def build_factor_0060() -> rt.FactorGraph:
     """TsZscore(Mul(Sign(TsDiff(close, 1)), SLog1p(volume)), 60)"""
     g = rt.FactorGraph()
@@ -1252,7 +1252,7 @@ def build_factor_0060() -> rt.FactorGraph:
 #  0061: Rolling Sharpe ratio
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0061")
+@register_factor("binance_perp", "0061")
 def build_factor_0061() -> rt.FactorGraph:
     """Div(Ma(TsDiff(Log(close), 1), 30), TsStd(TsDiff(Log(close), 1), 30))"""
     g = rt.FactorGraph()
@@ -1270,7 +1270,7 @@ def build_factor_0061() -> rt.FactorGraph:
 #  0062: Volatility compression rank
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0062")
+@register_factor("binance_perp", "0062")
 def build_factor_0062() -> rt.FactorGraph:
     """Neg(TsRank(TsStd(TsDiff(Log(close), 1), 15), 120))"""
     g = rt.FactorGraph()
@@ -1287,7 +1287,7 @@ def build_factor_0062() -> rt.FactorGraph:
 #  0063: Momentum acceleration
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0063")
+@register_factor("binance_perp", "0063")
 def build_factor_0063() -> rt.FactorGraph:
     """TsDiff(TsDiff(Log(close), 10), 10)"""
     g = rt.FactorGraph()
@@ -1303,7 +1303,7 @@ def build_factor_0063() -> rt.FactorGraph:
 #  0064: Volume trend vs price trend
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0064")
+@register_factor("binance_perp", "0064")
 def build_factor_0064() -> rt.FactorGraph:
     """Neg(Corr(Ma(close, 10), Ma(volume, 10), 120))"""
     g = rt.FactorGraph()
@@ -1320,7 +1320,7 @@ def build_factor_0064() -> rt.FactorGraph:
 #  0065: Range-weighted return
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0065")
+@register_factor("binance_perp", "0065")
 def build_factor_0065() -> rt.FactorGraph:
     """Neg(TsZscore(Mul(TsDiff(Log(close), 1), Div(Sub(high, low), close)), 60))"""
     g = rt.FactorGraph()
@@ -1341,7 +1341,7 @@ def build_factor_0065() -> rt.FactorGraph:
 #    Negative skew = left tail heavier (crash risk)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0066")
+@register_factor("binance_perp", "0066")
 def build_factor_0066() -> rt.FactorGraph:
     """Neg(TsRank(TsSkew(TsDiff(Log(close), 1), 60), 240))"""
     g = rt.FactorGraph()
@@ -1360,7 +1360,7 @@ def build_factor_0066() -> rt.FactorGraph:
 #    High positive skew = occasional volume spikes (event-driven)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0067")
+@register_factor("binance_perp", "0067")
 def build_factor_0067() -> rt.FactorGraph:
     """Neg(TsZscore(TsSkew(SLog1p(volume), 30), 120))"""
     g = rt.FactorGraph()
@@ -1377,7 +1377,7 @@ def build_factor_0067() -> rt.FactorGraph:
 #    More robust to outliers than MA-based deviation
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0068")
+@register_factor("binance_perp", "0068")
 def build_factor_0068() -> rt.FactorGraph:
     """Div(Sub(close, TsMed(close, 60)), TsStd(close, 60))"""
     g = rt.FactorGraph()
@@ -1395,7 +1395,7 @@ def build_factor_0068() -> rt.FactorGraph:
 #    TsMad is resistant to outliers unlike TsStd
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0069")
+@register_factor("binance_perp", "0069")
 def build_factor_0069() -> rt.FactorGraph:
     """Neg(TsZscore(TsMad(TsDiff(Log(close), 1), 30), 120))"""
     g = rt.FactorGraph()
@@ -1413,7 +1413,7 @@ def build_factor_0069() -> rt.FactorGraph:
 #    WMA emphasizes latest bars, smoother than EMA
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0070")
+@register_factor("binance_perp", "0070")
 def build_factor_0070() -> rt.FactorGraph:
     """TsZscore(Div(Sub(close, TsWma(close, 30)), TsStd(close, 30)), 120)"""
     g = rt.FactorGraph()
@@ -1432,7 +1432,7 @@ def build_factor_0070() -> rt.FactorGraph:
 #    TsMaxDiff(close, w) = close - max(close, w) ≤ 0
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0071")
+@register_factor("binance_perp", "0071")
 def build_factor_0071() -> rt.FactorGraph:
     """TsZscore(TsMaxDiff(close, 60), 120)"""
     g = rt.FactorGraph()
@@ -1448,7 +1448,7 @@ def build_factor_0071() -> rt.FactorGraph:
 #    TsMinDiff(close, w) = close - min(close, w) ≥ 0
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0072")
+@register_factor("binance_perp", "0072")
 def build_factor_0072() -> rt.FactorGraph:
     """Neg(TsRank(TsMinDiff(close, 60), 240))"""
     g = rt.FactorGraph()
@@ -1465,7 +1465,7 @@ def build_factor_0072() -> rt.FactorGraph:
 #    TsMinmaxDiff(close, w) = max - min; wide range = volatile
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0073")
+@register_factor("binance_perp", "0073")
 def build_factor_0073() -> rt.FactorGraph:
     """Neg(TsZscore(Div(TsMinmaxDiff(close, 30), Ma(close, 30)), 120))"""
     g = rt.FactorGraph()
@@ -1483,7 +1483,7 @@ def build_factor_0073() -> rt.FactorGraph:
 #    Ratio < 1 hints at mean-reverting regime (Hurst < 0.5)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0074")
+@register_factor("binance_perp", "0074")
 def build_factor_0074() -> rt.FactorGraph:
     """Sub(Div(TsVari(TsDiff(Log(close), 1), 10), TsVari(TsDiff(Log(close), 1), 60)), 1.0)"""
     g = rt.FactorGraph()
@@ -1503,7 +1503,7 @@ def build_factor_0074() -> rt.FactorGraph:
 #    Uses TREAP_TS_RANK for efficiency with w=720
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp", "0075")
+@register_factor("binance_perp", "0075")
 def build_factor_0075() -> rt.FactorGraph:
     """Neg(TreapTsRank(Mul(TsDiff(Log(close), 1), SLog1p(volume)), 720))"""
     g = rt.FactorGraph()

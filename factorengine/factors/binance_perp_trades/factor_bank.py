@@ -1,10 +1,10 @@
 """
-OKX Perpetual trades-derived factor builders.
+Binance Perpetual trades-derived factor builders.
 
 Factors built from trades-aggregated inputs: vwap, buy_vol, sell_vol.
 These require trades data (data_source="trades" or "kline_trades").
 
-Add new factors via @register_factor("okx_perp_trades", "TXXXX").
+Add new factors via @register_factor("binance_perp_trades", "TXXXX").
 """
 
 from factorengine.factors.registry import register_factor
@@ -18,7 +18,7 @@ Op = rt.Op
 #    (buy_vol - sell_vol) / (buy_vol + sell_vol), then z-scored
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0001")
+@register_factor("binance_perp_trades", "T0001")
 def build_trade_imbalance() -> rt.FactorGraph:
     """TsZscore(Div(Sub(buy_vol, sell_vol), Add(buy_vol, sell_vol)), 120)"""
     g = rt.FactorGraph()
@@ -36,7 +36,7 @@ def build_trade_imbalance() -> rt.FactorGraph:
 #  T0002: VWAP Momentum — deviation of VWAP from its MA
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0002")
+@register_factor("binance_perp_trades", "T0002")
 def build_vwap_momentum() -> rt.FactorGraph:
     """Div(Sub(vwap, Ma(vwap, 60)), TsStd(vwap, 60))"""
     g = rt.FactorGraph()
@@ -53,7 +53,7 @@ def build_vwap_momentum() -> rt.FactorGraph:
 #  T0003: Buy Volume Surge — buy volume relative to its history
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0003")
+@register_factor("binance_perp_trades", "T0003")
 def build_buy_vol_surge() -> rt.FactorGraph:
     """TsZscore(SLog1p(buy_vol), 120)"""
     g = rt.FactorGraph()
@@ -68,7 +68,7 @@ def build_buy_vol_surge() -> rt.FactorGraph:
 #  T0004: VWAP-Close Divergence — premium of VWAP over close
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0004")
+@register_factor("binance_perp_trades", "T0004")
 def build_vwap_close_divergence() -> rt.FactorGraph:
     """TsZscore(Div(Sub(vwap, close), close), 60)"""
     g = rt.FactorGraph()
@@ -84,7 +84,7 @@ def build_vwap_close_divergence() -> rt.FactorGraph:
 #  T0005: Net Volume Trend — smoothed buy-sell imbalance
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0005")
+@register_factor("binance_perp_trades", "T0005")
 def build_net_volume_trend() -> rt.FactorGraph:
     """TsRank(Ema(Sub(buy_vol, sell_vol), 30), 120)"""
     g = rt.FactorGraph()
@@ -101,7 +101,7 @@ def build_net_volume_trend() -> rt.FactorGraph:
 #  T0006: VWAP Mean Reversion — EMA crossover on VWAP
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0006")
+@register_factor("binance_perp_trades", "T0006")
 def build_vwap_mean_reversion() -> rt.FactorGraph:
     """Neg(Div(Sub(Ema(vwap, 10), Ema(vwap, 60)), TsStd(vwap, 60)))"""
     g = rt.FactorGraph()
@@ -120,7 +120,7 @@ def build_vwap_mean_reversion() -> rt.FactorGraph:
 #    High kurtosis = extreme buy/sell bursts (informed trading)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0007")
+@register_factor("binance_perp_trades", "T0007")
 def build_imbalance_kurtosis() -> rt.FactorGraph:
     """TsZscore(TsKurt(Div(Sub(buy_vol, sell_vol), Add(buy_vol, sell_vol)), 60), 120)"""
     g = rt.FactorGraph()
@@ -140,7 +140,7 @@ def build_imbalance_kurtosis() -> rt.FactorGraph:
 #    Sudden spikes in buy volume create heavy tails
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0008")
+@register_factor("binance_perp_trades", "T0008")
 def build_buy_vol_kurtosis() -> rt.FactorGraph:
     """Neg(TsRank(TsKurt(SLog1p(buy_vol), 30), 120))"""
     g = rt.FactorGraph()
@@ -158,7 +158,7 @@ def build_buy_vol_kurtosis() -> rt.FactorGraph:
 #    High beta = price driven by volume surges (liquidity events)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0009")
+@register_factor("binance_perp_trades", "T0009")
 def build_volume_price_beta() -> rt.FactorGraph:
     """TsZscore(TsBeta(SLog1p(volume), ret, 60), 120)"""
     g = rt.FactorGraph()
@@ -176,7 +176,7 @@ def build_volume_price_beta() -> rt.FactorGraph:
 #    to trade imbalance shifts (informed flow → price impact)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0010")
+@register_factor("binance_perp_trades", "T0010")
 def build_imbalance_close_beta() -> rt.FactorGraph:
     """Neg(TsRank(TsBeta(Div(Sub(buy_vol,sell_vol),Add(buy_vol,sell_vol)), TsPct(close,1), 30), 120))"""
     g = rt.FactorGraph()
@@ -199,7 +199,7 @@ def build_imbalance_close_beta() -> rt.FactorGraph:
 #    Intercept of ret regressed on SLog1p(vol): positive = hidden alpha
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0011")
+@register_factor("binance_perp_trades", "T0011")
 def build_volume_return_alpha() -> rt.FactorGraph:
     """TsZscore(TsIntercept(SLog1p(volume), ret, 60), 120)"""
     g = rt.FactorGraph()
@@ -217,7 +217,7 @@ def build_volume_return_alpha() -> rt.FactorGraph:
 #    Baseline shift in price movement independent of trade flow
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0012")
+@register_factor("binance_perp_trades", "T0012")
 def build_imbalance_return_residual() -> rt.FactorGraph:
     """Neg(TsRank(TsIntercept(Div(Sub(buy_vol,sell_vol),Add(buy_vol,sell_vol)), TsPct(close,1), 30), 120))"""
     g = rt.FactorGraph()
@@ -240,7 +240,7 @@ def build_imbalance_return_residual() -> rt.FactorGraph:
 #    High CV = erratic volume (potential manipulation or events)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0013")
+@register_factor("binance_perp_trades", "T0013")
 def build_volume_cv() -> rt.FactorGraph:
     """Neg(TsRank(TsCv(SLog1p(volume), 60), 120))"""
     g = rt.FactorGraph()
@@ -258,7 +258,7 @@ def build_volume_cv() -> rt.FactorGraph:
 #    Stable imbalance = persistent pressure; variable = noise
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0014")
+@register_factor("binance_perp_trades", "T0014")
 def build_imbalance_cv() -> rt.FactorGraph:
     """TsZscore(TsCv(Div(Sub(buy_vol, sell_vol), Add(buy_vol, sell_vol)), 30), 120)"""
     g = rt.FactorGraph()
@@ -278,7 +278,7 @@ def build_imbalance_cv() -> rt.FactorGraph:
 #    volume and returns (without mean-centering)
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0015")
+@register_factor("binance_perp_trades", "T0015")
 def build_vol_return_cos() -> rt.FactorGraph:
     """TsZscore(TsCos(SLog1p(volume), ret, 60), 120)"""
     g = rt.FactorGraph()
@@ -296,7 +296,7 @@ def build_vol_return_cos() -> rt.FactorGraph:
 #    between trade flow imbalance and price returns
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0016")
+@register_factor("binance_perp_trades", "T0016")
 def build_imbalance_return_cos() -> rt.FactorGraph:
     """Neg(TsRank(TsCos(Div(Sub(buy_vol,sell_vol),Add(buy_vol,sell_vol)), TsPct(close,1), 30), 120))"""
     g = rt.FactorGraph()
@@ -319,7 +319,7 @@ def build_imbalance_return_cos() -> rt.FactorGraph:
 #    range [0=at min, 1=at max], captures relative price level
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0017")
+@register_factor("binance_perp_trades", "T0017")
 def build_close_norm_position() -> rt.FactorGraph:
     """TsZscore(TsNorm(close, 60), 120)"""
     g = rt.FactorGraph()
@@ -335,7 +335,7 @@ def build_close_norm_position() -> rt.FactorGraph:
 #    Low norm = quiet; high norm = active, potential reversal signal
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0018")
+@register_factor("binance_perp_trades", "T0018")
 def build_volume_norm() -> rt.FactorGraph:
     """Neg(TsRank(TsNorm(SLog1p(volume), 30), 120))"""
     g = rt.FactorGraph()
@@ -353,7 +353,7 @@ def build_volume_norm() -> rt.FactorGraph:
 #    RSI near 70+ = overbought, 30- = oversold
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0019")
+@register_factor("binance_perp_trades", "T0019")
 def build_close_rsi() -> rt.FactorGraph:
     """TsZscore(TsRsi(close, 14), 120)"""
     g = rt.FactorGraph()
@@ -369,7 +369,7 @@ def build_close_rsi() -> rt.FactorGraph:
 #    Captures mean-reversion signal in execution price
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0020")
+@register_factor("binance_perp_trades", "T0020")
 def build_vwap_rsi() -> rt.FactorGraph:
     """Neg(TsRank(TsRsi(vwap, 14), 120))"""
     g = rt.FactorGraph()
@@ -386,7 +386,7 @@ def build_vwap_rsi() -> rt.FactorGraph:
 #    shifts at high frequency
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0021")
+@register_factor("binance_perp_trades", "T0021")
 def build_short_rsi() -> rt.FactorGraph:
     """TsZscore(TsRsi(close, 5), 60)"""
     g = rt.FactorGraph()
@@ -402,7 +402,7 @@ def build_short_rsi() -> rt.FactorGraph:
 #    Sudden volume growth = event detection
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0022")
+@register_factor("binance_perp_trades", "T0022")
 def build_volume_growth() -> rt.FactorGraph:
     """TsZscore(TsGrowth(SLog1p(volume), 5), 120)"""
     g = rt.FactorGraph()
@@ -419,7 +419,7 @@ def build_volume_growth() -> rt.FactorGraph:
 #    Positive acceleration = strengthening trend
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0023")
+@register_factor("binance_perp_trades", "T0023")
 def build_vwap_growth() -> rt.FactorGraph:
     """Neg(TsRank(TsGrowth(vwap, 10), 120))"""
     g = rt.FactorGraph()
@@ -438,7 +438,7 @@ def build_vwap_growth() -> rt.FactorGraph:
 #    Histogram = DIF - DEA
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0024")
+@register_factor("binance_perp_trades", "T0024")
 def build_close_macd_hist() -> rt.FactorGraph:
     """TsZscore(Sub(Sub(Ema(close,12),Ema(close,26)), Ema(Sub(Ema(close,12),Ema(close,26)),9)), 120)"""
     g = rt.FactorGraph()
@@ -458,7 +458,7 @@ def build_close_macd_hist() -> rt.FactorGraph:
 #    DIF > 0 = bullish, DIF < 0 = bearish
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0025")
+@register_factor("binance_perp_trades", "T0025")
 def build_close_macd_dif() -> rt.FactorGraph:
     """TsRank(Sub(Ema(close,12), Ema(close,26)), 120)"""
     g = rt.FactorGraph()
@@ -477,7 +477,7 @@ def build_close_macd_dif() -> rt.FactorGraph:
 #    Negated so lower rank = stronger bullish signal
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0026")
+@register_factor("binance_perp_trades", "T0026")
 def build_close_macd_dea() -> rt.FactorGraph:
     """Neg(TsRank(Ema(Sub(Ema(close,12), Ema(close,26)), 9), 120))"""
     g = rt.FactorGraph()
@@ -497,7 +497,7 @@ def build_close_macd_dea() -> rt.FactorGraph:
 #    VWAP MACD captures institutional flow momentum
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0027")
+@register_factor("binance_perp_trades", "T0027")
 def build_vwap_macd_hist() -> rt.FactorGraph:
     """TsZscore(Sub(Sub(Ema(vwap,12),Ema(vwap,26)), Ema(Sub(Ema(vwap,12),Ema(vwap,26)),9)), 120)"""
     g = rt.FactorGraph()
@@ -517,7 +517,7 @@ def build_vwap_macd_hist() -> rt.FactorGraph:
 #    Captures shifts in directional order flow momentum
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0028")
+@register_factor("binance_perp_trades", "T0028")
 def build_net_vol_macd() -> rt.FactorGraph:
     """TsZscore(Sub(Sub(Ema(Sub(bv,sv),12),Ema(Sub(bv,sv),26)), Ema(Sub(Ema(Sub(bv,sv),12),Ema(Sub(bv,sv),26)),9)), 60)"""
     g = rt.FactorGraph()
@@ -539,7 +539,7 @@ def build_net_vol_macd() -> rt.FactorGraph:
 #    CCI > +100 → overbought; CCI < -100 → oversold
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0029")
+@register_factor("binance_perp_trades", "T0029")
 def build_close_cci_14() -> rt.FactorGraph:
     """TsZscore(TsCci(close, 14), 120)"""
     g = rt.FactorGraph()
@@ -555,7 +555,7 @@ def build_close_cci_14() -> rt.FactorGraph:
 #    institutional-driven overbought/oversold
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0030")
+@register_factor("binance_perp_trades", "T0030")
 def build_vwap_cci_14() -> rt.FactorGraph:
     """Neg(TsRank(TsCci(vwap, 14), 120))"""
     g = rt.FactorGraph()
@@ -572,7 +572,7 @@ def build_vwap_cci_14() -> rt.FactorGraph:
 #    Short window captures rapid price deviations from recent mean
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0031")
+@register_factor("binance_perp_trades", "T0031")
 def build_close_cci_5() -> rt.FactorGraph:
     """TsZscore(TsCci(close, 5), 60)"""
     g = rt.FactorGraph()
@@ -588,7 +588,7 @@ def build_close_cci_5() -> rt.FactorGraph:
 #    Divergence signals institutional vs retail positioning
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0032")
+@register_factor("binance_perp_trades", "T0032")
 def build_cci_divergence() -> rt.FactorGraph:
     """TsZscore(Sub(TsCci(close, 14), TsCci(vwap, 14)), 120)"""
     g = rt.FactorGraph()
@@ -607,7 +607,7 @@ def build_cci_divergence() -> rt.FactorGraph:
 #    Measures accumulated upside momentum
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0033")
+@register_factor("binance_perp_trades", "T0033")
 def build_sumpos_ret_30() -> rt.FactorGraph:
     """TsZscore(TsSumPos(ret, 30), 120)"""
     g = rt.FactorGraph()
@@ -623,7 +623,7 @@ def build_sumpos_ret_30() -> rt.FactorGraph:
 #    Positive buy-sell imbalance accumulation
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0034")
+@register_factor("binance_perp_trades", "T0034")
 def build_sumpos_netvol_30() -> rt.FactorGraph:
     """TsZscore(TsSumPos(Sub(buy_vol, sell_vol), 30), 120)"""
     g = rt.FactorGraph()
@@ -641,7 +641,7 @@ def build_sumpos_netvol_30() -> rt.FactorGraph:
 #    High ratio = consistent uptrend; low ratio = downtrend
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0035")
+@register_factor("binance_perp_trades", "T0035")
 def build_posratio_ret_30() -> rt.FactorGraph:
     """TsZscore(TsPosRatio(ret, 30), 120)"""
     g = rt.FactorGraph()
@@ -657,7 +657,7 @@ def build_posratio_ret_30() -> rt.FactorGraph:
 #    Measures consistency of buy-side pressure
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0036")
+@register_factor("binance_perp_trades", "T0036")
 def build_posratio_netvol_60() -> rt.FactorGraph:
     """TsZscore(TsPosRatio(Sub(buy_vol, sell_vol), 60), 120)"""
     g = rt.FactorGraph()
@@ -675,7 +675,7 @@ def build_posratio_netvol_60() -> rt.FactorGraph:
 #    ratio > 1 = upside dominates; ratio < 1 = downside dominates
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0037")
+@register_factor("binance_perp_trades", "T0037")
 def build_updown_ret_30() -> rt.FactorGraph:
     """TsZscore(TsUpDownRatio(ret, 30), 120)"""
     g = rt.FactorGraph()
@@ -691,7 +691,7 @@ def build_updown_ret_30() -> rt.FactorGraph:
 #    / Σ(|buy_vol - sell_vol when <0|), microstructure pressure
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0038")
+@register_factor("binance_perp_trades", "T0038")
 def build_updown_netvol_60() -> rt.FactorGraph:
     """Neg(TsRank(TsUpDownRatio(Sub(buy_vol, sell_vol), 60), 120))"""
     g = rt.FactorGraph()
@@ -711,7 +711,7 @@ def build_updown_netvol_60() -> rt.FactorGraph:
 #    Residual captures execution-price alpha not explained by price
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0039")
+@register_factor("binance_perp_trades", "T0039")
 def build_decor_vwap() -> rt.FactorGraph:
     """TsZscore(Sub(vwap, Mul(Corr(close, vwap, 60), vwap)), 120)"""
     g = rt.FactorGraph()
@@ -730,7 +730,7 @@ def build_decor_vwap() -> rt.FactorGraph:
 #    price-driven component; captures independent volume surges
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0040")
+@register_factor("binance_perp_trades", "T0040")
 def build_decor_volume() -> rt.FactorGraph:
     """TsZscore(Sub(SLog1p(vol), Mul(Corr(ret, SLog1p(vol), 60), SLog1p(vol))), 120)"""
     g = rt.FactorGraph()
@@ -750,7 +750,7 @@ def build_decor_volume() -> rt.FactorGraph:
 #    High modulus = volatile path; measures "energy" of price path
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0041")
+@register_factor("binance_perp_trades", "T0041")
 def build_modulus_ret_30() -> rt.FactorGraph:
     """Neg(TsRank(Sqrt(TsSum(Sqr(ret), 30)), 120))"""
     g = rt.FactorGraph()
@@ -769,7 +769,7 @@ def build_modulus_ret_30() -> rt.FactorGraph:
 #    Captures bursts of volume activity
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0042")
+@register_factor("binance_perp_trades", "T0042")
 def build_modulus_vol_30() -> rt.FactorGraph:
     """TsZscore(Sqrt(TsSum(Sqr(TsPct(SLog1p(volume), 1)), 30)), 120)"""
     g = rt.FactorGraph()
@@ -789,7 +789,7 @@ def build_modulus_vol_30() -> rt.FactorGraph:
 #    Compresses extreme returns symmetrically, z-scored
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0043")
+@register_factor("binance_perp_trades", "T0043")
 def build_sign_sqrt_ret() -> rt.FactorGraph:
     """TsZscore(SignSqrt(ret), 120)"""
     g = rt.FactorGraph()
@@ -805,7 +805,7 @@ def build_sign_sqrt_ret() -> rt.FactorGraph:
 #    SignSqrt on (buy_vol - sell_vol), more robust to outliers
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0044")
+@register_factor("binance_perp_trades", "T0044")
 def build_sign_sqrt_imbalance() -> rt.FactorGraph:
     """TsZscore(SignSqrt(Sub(buy_vol, sell_vol)), 120)"""
     g = rt.FactorGraph()
@@ -823,7 +823,7 @@ def build_sign_sqrt_imbalance() -> rt.FactorGraph:
 #    Robust to extreme imbalance spikes, then ranked
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0045")
+@register_factor("binance_perp_trades", "T0045")
 def build_saturated_imbalance() -> rt.FactorGraph:
     """Neg(TsRank(Tanh(Div(Sub(bv,sv),Add(bv,sv))), 120))"""
     g = rt.FactorGraph()
@@ -844,7 +844,7 @@ def build_saturated_imbalance() -> rt.FactorGraph:
 #    stronger: price move or volume surge
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0046")
+@register_factor("binance_perp_trades", "T0046")
 def build_fmax_ret_vol() -> rt.FactorGraph:
     """TsZscore(FMax(ret, TsPct(SLog1p(volume), 1)), 120)"""
     g = rt.FactorGraph()
@@ -863,7 +863,7 @@ def build_fmax_ret_vol() -> rt.FactorGraph:
 #    Persistent positive skew = buy bursts; negative = sell bursts
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0047")
+@register_factor("binance_perp_trades", "T0047")
 def build_imbalance_skew() -> rt.FactorGraph:
     """Neg(TsRank(TsSkew(Div(Sub(buy_vol, sell_vol), Add(buy_vol, sell_vol)), 30), 120))"""
     g = rt.FactorGraph()
@@ -884,7 +884,7 @@ def build_imbalance_skew() -> rt.FactorGraph:
 #    Robust alternative to MA-based VWAP momentum
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0048")
+@register_factor("binance_perp_trades", "T0048")
 def build_vwap_median_dev() -> rt.FactorGraph:
     """TsZscore(Div(Sub(vwap, TsMed(vwap, 60)), TsMad(vwap, 60)), 120)"""
     g = rt.FactorGraph()
@@ -903,7 +903,7 @@ def build_vwap_median_dev() -> rt.FactorGraph:
 #    Recent volume bars weighted more; captures acceleration
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0049")
+@register_factor("binance_perp_trades", "T0049")
 def build_wma_vol_trend() -> rt.FactorGraph:
     """Neg(TsRank(Div(Sub(SLog1p(volume), TsWma(SLog1p(volume), 30)), TsStd(SLog1p(volume), 30)), 120))"""
     g = rt.FactorGraph()
@@ -924,7 +924,7 @@ def build_wma_vol_trend() -> rt.FactorGraph:
 #    TsMaxDiff = close - max(close, w) ≤ 0
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0050")
+@register_factor("binance_perp_trades", "T0050")
 def build_close_drawdown() -> rt.FactorGraph:
     """TsRank(TsMaxDiff(close, 30), 120)"""
     g = rt.FactorGraph()
@@ -940,7 +940,7 @@ def build_close_drawdown() -> rt.FactorGraph:
 #    TsMinDiff = vwap - min(vwap, w) ≥ 0
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0051")
+@register_factor("binance_perp_trades", "T0051")
 def build_vwap_breakout() -> rt.FactorGraph:
     """Neg(TsRank(TsMinDiff(vwap, 30), 120))"""
     g = rt.FactorGraph()
@@ -957,7 +957,7 @@ def build_vwap_breakout() -> rt.FactorGraph:
 #    TsMinmaxDiff / MA captures relative spread
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0052")
+@register_factor("binance_perp_trades", "T0052")
 def build_range_oscillator() -> rt.FactorGraph:
     """TsZscore(Div(TsMinmaxDiff(close, 30), Ma(close, 30)), 120)"""
     g = rt.FactorGraph()
@@ -975,7 +975,7 @@ def build_range_oscillator() -> rt.FactorGraph:
 #    TsVari on buy-sell imbalance as regime indicator
 # ═══════════════════════════════════════════════════════════════
 
-@register_factor("okx_perp_trades", "T0053")
+@register_factor("binance_perp_trades", "T0053")
 def build_imbalance_vari() -> rt.FactorGraph:
     """Neg(TsRank(TsVari(Div(Sub(buy_vol, sell_vol), Add(buy_vol, sell_vol)), 30), 120))"""
     g = rt.FactorGraph()

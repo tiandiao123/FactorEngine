@@ -9,11 +9,12 @@ Directory layout:
     factorengine/factors/
     ├── registry.py          # this file
     ├── visualize.py         # graph visualization
-    ├── okx_perp/            # OKX perpetual factors
+    ├── binance_perp/        # Binance perpetual kline factors
     │   ├── __init__.py
-    │   └── factor_bank.py   # @register_factor("okx_perp", "0001") ...
-    ├── binance_perp/        # (future) Binance perpetual factors
-    │   └── ...
+    │   └── factor_bank.py   # @register_factor("binance_perp", "0001") ...
+    ├── binance_perp_trades/ # Binance perpetual trades factors
+    │   ├── __init__.py
+    │   └── factor_bank.py   # @register_factor("binance_perp_trades", "T0001") ...
     └── stock_cn/            # (future) A-share stock factors
         └── ...
 """
@@ -37,11 +38,11 @@ def register_factor(group: str, factor_id: str):
     """Decorator to register a factor builder function under a group.
 
     Args:
-        group: Platform/strategy group (e.g. "okx_perp", "binance_perp", "stock_cn")
+        group: Platform/strategy group (e.g. "binance_perp", "binance_perp_trades", "stock_cn")
         factor_id: Unique factor ID within the group (e.g. "0001")
 
     Example:
-        @register_factor("okx_perp", "0001")
+        @register_factor("binance_perp", "0001")
         def build_factor_0001():
             g = rt.FactorGraph()
             ...
@@ -80,11 +81,11 @@ class FactorRegistry:
 
     Usage:
         reg = FactorRegistry()
-        reg.load_all()                    # load all groups
-        reg.load_group("okx_perp")        # load only one group
+        reg.load_all()                              # load all groups
+        reg.load_group("binance_perp")              # load only one group
 
-        graphs = reg.build_all()          # all factors across all loaded groups
-        graphs = reg.build_group("okx_perp")  # only okx_perp factors
+        graphs = reg.build_all()                    # all factors across all loaded groups
+        graphs = reg.build_group("binance_perp")    # only binance_perp factors
     """
 
     def __init__(self):

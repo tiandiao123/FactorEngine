@@ -1,4 +1,4 @@
-"""Tests for trades-derived factor builders (okx_perp_trades group)."""
+"""Tests for trades-derived factor builders (binance_perp_trades group)."""
 
 import math
 import pytest
@@ -14,13 +14,13 @@ class TestTradesFactorRegistry:
     @pytest.fixture(autouse=True)
     def _load_registry(self):
         self.reg = FactorRegistry()
-        self.reg.load_group("okx_perp_trades")
+        self.reg.load_group("binance_perp_trades")
 
     def test_group_discovered(self):
-        assert "okx_perp_trades" in self.reg.groups
+        assert "binance_perp_trades" in self.reg.groups
 
     def test_expected_factors_registered(self):
-        fids = self.reg.factor_ids_by_group("okx_perp_trades")
+        fids = self.reg.factor_ids_by_group("binance_perp_trades")
         assert "T0001" in fids
         assert "T0002" in fids
         assert "T0003" in fids
@@ -29,7 +29,7 @@ class TestTradesFactorRegistry:
         assert "T0006" in fids
 
     def test_all_factors_compile(self):
-        graphs = self.reg.build_group("okx_perp_trades")
+        graphs = self.reg.build_group("binance_perp_trades")
         for fid, g in graphs.items():
             assert g.num_nodes() > 0, f"Factor {fid} has no nodes"
             assert g.warmup_bars() >= 0
@@ -40,8 +40,8 @@ class TestTradeImbalanceT0001:
 
     def test_basic_output(self):
         g = FactorRegistry()
-        g.load_group("okx_perp_trades")
-        graph = g.build("T0001", group="okx_perp_trades")
+        g.load_group("binance_perp_trades")
+        graph = g.build("T0001", group="binance_perp_trades")
 
         for i in range(150):
             bv = 100.0 + (i % 10)
@@ -54,8 +54,8 @@ class TestTradeImbalanceT0001:
 
     def test_equal_volumes_near_zero(self):
         g = FactorRegistry()
-        g.load_group("okx_perp_trades")
-        graph = g.build("T0001", group="okx_perp_trades")
+        g.load_group("binance_perp_trades")
+        graph = g.build("T0001", group="binance_perp_trades")
 
         for _ in range(150):
             graph.push_bar(close=0.0, buy_vol=100.0, sell_vol=100.0)
@@ -70,8 +70,8 @@ class TestVwapMomentumT0002:
 
     def test_trending_vwap(self):
         g = FactorRegistry()
-        g.load_group("okx_perp_trades")
-        graph = g.build("T0002", group="okx_perp_trades")
+        g.load_group("binance_perp_trades")
+        graph = g.build("T0002", group="binance_perp_trades")
 
         for i in range(100):
             graph.push_bar(close=0.0, vwap=100.0 + i * 0.1)
@@ -86,8 +86,8 @@ class TestBuyVolSurgeT0003:
 
     def test_steady_then_spike(self):
         g = FactorRegistry()
-        g.load_group("okx_perp_trades")
-        graph = g.build("T0003", group="okx_perp_trades")
+        g.load_group("binance_perp_trades")
+        graph = g.build("T0003", group="binance_perp_trades")
 
         for _ in range(130):
             graph.push_bar(close=0.0, buy_vol=100.0)
@@ -106,8 +106,8 @@ class TestVwapCloseDivergenceT0004:
 
     def test_vwap_premium(self):
         g = FactorRegistry()
-        g.load_group("okx_perp_trades")
-        graph = g.build("T0004", group="okx_perp_trades")
+        g.load_group("binance_perp_trades")
+        graph = g.build("T0004", group="binance_perp_trades")
 
         for i in range(80):
             graph.push_bar(close=100.0, vwap=100.0)
@@ -124,12 +124,12 @@ class TestInferenceEngineIntegration:
 
     def test_trades_factors_in_engine(self):
         reg = FactorRegistry()
-        reg.load_group("okx_perp_trades")
+        reg.load_group("binance_perp_trades")
 
         engine = rt.InferenceEngine(num_threads=1)
         engine.add_symbol("BTC")
 
-        for fid, graph in reg.build_group("okx_perp_trades").items():
+        for fid, graph in reg.build_group("binance_perp_trades").items():
             engine.add_factor("BTC", fid, graph)
 
         for i in range(150):
@@ -144,19 +144,19 @@ class TestInferenceEngineIntegration:
         outputs = engine.get_all_outputs()
         assert "BTC" in outputs
         btc_out = outputs["BTC"]
-        for fid in reg.factor_ids_by_group("okx_perp_trades"):
+        for fid in reg.factor_ids_by_group("binance_perp_trades"):
             assert fid in btc_out, f"Missing output for {fid}"
-            assert not math.isnan(btc_out[fid]) or not reg.build("T0001", group="okx_perp_trades").ready()
+            assert not math.isnan(btc_out[fid]) or not reg.build("T0001", group="binance_perp_trades").ready()
 
     def test_backward_compat_kline_factors_unaffected(self):
         """Loading trades factors should not affect kline factors."""
         reg = FactorRegistry()
-        reg.load_group("okx_perp")
+        reg.load_group("binance_perp")
 
         engine = rt.InferenceEngine(num_threads=1)
         engine.add_symbol("BTC")
 
-        graphs = reg.build_group("okx_perp")
+        graphs = reg.build_group("binance_perp")
         first_fid = sorted(graphs.keys())[0]
         engine.add_factor("BTC", first_fid, graphs[first_fid])
 

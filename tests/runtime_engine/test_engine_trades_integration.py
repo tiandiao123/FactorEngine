@@ -79,7 +79,7 @@ class TestDataSourceParam:
                 mode="live",
                 data_source="kline_trades",
                 trade_time_mode="exchange_time",
-                factor_group=["okx_perp", "okx_perp_trades"],
+                factor_group=["binance_perp", "binance_perp_trades"],
             )
 
     def test_trades_stats_empty_for_kline(self):
@@ -97,7 +97,7 @@ class TestDataSourceParam:
             mode="live",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
             trade_time_mode="exchange_time",
             allowed_lateness_ms=500,
@@ -116,7 +116,7 @@ class TestDataSourceParam:
 class TestRuntimeLoopTradesUnpacking:
     """Test that _runtime_loop correctly handles the (round_bars, round_trades) tuple."""
 
-    def _make_engine_with_queue(self, factor_group="okx_perp"):
+    def _make_engine_with_queue(self, factor_group="binance_perp"):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
             mode="live",
@@ -128,7 +128,7 @@ class TestRuntimeLoopTradesUnpacking:
 
     def test_tuple_payload_with_trades(self):
         """_runtime_loop should unpack (round_bars, round_trades) and pass trades fields."""
-        engine = self._make_engine_with_queue(factor_group="okx_perp_trades")
+        engine = self._make_engine_with_queue(factor_group="binance_perp_trades")
         sym = "BTC-USDT-SWAP"
 
         bar = np.array([1000.0, 100.0, 102.0, 99.0, 101.0, 5000.0, 0.0, 0.0])
@@ -200,7 +200,7 @@ class TestTradesFactorsEndToEnd:
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
             mode="live",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
             data_source="kline_trades",
         )
@@ -258,13 +258,13 @@ class TestMultiGroupEngine:
         inference.add_symbol(sym)
 
         reg_kline = FactorRegistry()
-        reg_kline.load_group("okx_perp")
-        for fid, graph in reg_kline.build_group("okx_perp").items():
+        reg_kline.load_group("binance_perp")
+        for fid, graph in reg_kline.build_group("binance_perp").items():
             inference.add_factor(sym, fid, graph)
 
         reg_trades = FactorRegistry()
-        reg_trades.load_group("okx_perp_trades")
-        for fid, graph in reg_trades.build_group("okx_perp_trades").items():
+        reg_trades.load_group("binance_perp_trades")
+        for fid, graph in reg_trades.build_group("binance_perp_trades").items():
             inference.add_factor(sym, fid, graph)
 
         for i in range(200):
@@ -292,7 +292,7 @@ class TestMultiGroupEngine:
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
             mode="live",
-            factor_group=["okx_perp", "okx_perp_trades"],
+            factor_group=["binance_perp", "binance_perp_trades"],
             num_threads=1,
             data_source="kline",
         )
@@ -446,7 +446,7 @@ class TestEngineTradesOnlyMode:
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
             mode="live",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
             data_source="kline",
         )

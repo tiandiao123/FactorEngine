@@ -15,7 +15,7 @@ from factorengine.factors import FactorRegistry
 
 N = 500
 SYMBOLS = ["BTC-USDT", "ETH-USDT"]
-NUM_FACTORS = 123  # total: 70 kline (okx_perp) + 53 trades (okx_perp_trades)
+NUM_FACTORS = 123  # total: 70 kline (binance_perp) + 53 trades (binance_perp_trades)
 NUM_KLINE_FACTORS = 70
 
 
@@ -40,9 +40,9 @@ class TestFactorRegistry:
 
     def test_load_group(self):
         reg = FactorRegistry()
-        reg.load_group("okx_perp")
+        reg.load_group("binance_perp")
         assert len(reg) == NUM_KLINE_FACTORS
-        assert reg.groups == ["okx_perp"]
+        assert reg.groups == ["binance_perp"]
 
     def test_build_all(self):
         reg = FactorRegistry()
@@ -55,8 +55,8 @@ class TestFactorRegistry:
 
     def test_build_group(self):
         reg = FactorRegistry()
-        reg.load_group("okx_perp")
-        graphs = reg.build_group("okx_perp")
+        reg.load_group("binance_perp")
+        graphs = reg.build_group("binance_perp")
         assert len(graphs) == NUM_KLINE_FACTORS
 
     def test_build_single(self):
@@ -69,15 +69,15 @@ class TestFactorRegistry:
     def test_build_with_group(self):
         reg = FactorRegistry()
         reg.load_all()
-        g = reg.build("0001", group="okx_perp")
+        g = reg.build("0001", group="binance_perp")
         assert g.num_nodes() == 5
 
     @pytest.mark.parametrize("fid", [f"T{i:04d}" for i in range(29, 54)])
     def test_trades_factor_registration_and_output(self, fid):
         """Each new trades factor (T0029-T0053) must register, build, and produce output."""
         reg = FactorRegistry()
-        reg.load_group("okx_perp_trades")
-        g = reg.build(fid, group="okx_perp_trades")
+        reg.load_group("binance_perp_trades")
+        g = reg.build(fid, group="binance_perp_trades")
         assert g.num_nodes() > 0
         assert g.warmup_bars() > 0
 
@@ -272,12 +272,12 @@ class TestInferenceEngine:
 
     def test_reset_symbol_resets_only_target_runner(self):
         reg = FactorRegistry()
-        reg.load_group("okx_perp")
+        reg.load_group("binance_perp")
 
         engine = rt.InferenceEngine()
         for sym in ["BTC", "ETH"]:
             engine.add_symbol(sym)
-            graph = reg.build("0001", group="okx_perp")
+            graph = reg.build("0001", group="binance_perp")
             engine.add_factor(sym, "0001", graph)
 
         close, volume, open_, high, low, ret = make_ohlcv(123)
@@ -295,11 +295,11 @@ class TestInferenceEngine:
 
     def test_symbol_status_tracks_runtime_warmup(self):
         reg = FactorRegistry()
-        reg.load_group("okx_perp")
+        reg.load_group("binance_perp")
 
         engine = rt.InferenceEngine()
         engine.add_symbol("BTC")
-        graph = reg.build("0001", group="okx_perp")
+        graph = reg.build("0001", group="binance_perp")
         warmup_bars = graph.warmup_bars()
         engine.add_factor("BTC", "0001", graph)
 

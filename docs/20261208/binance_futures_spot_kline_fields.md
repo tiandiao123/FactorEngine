@@ -201,7 +201,7 @@ quote_volume, trade_count, taker_buy_volume, taker_buy_quote_volume
 4. ClockDriver 放出某根 `k.t` 之前，等现货侧同一个 `k.t`。等到 `batch_timeout`（沿用现有 publisher 超时）还没有，就按第 5 节的缺 bar 规则放行。
 5. 因子图的 symbol 仍然是合约。200 个合约还是 200 个 runner，不会因为多了现货变成 400 个。
 
-`BarData` 增加输入名，旧名字留着，现有 `okx_perp` 因子不用改：
+`BarData` 增加输入名，旧名字留着，现有 `binance_perp` 因子不用改：
 
 ```text
 已有    open high low close volume ret vwap buy_vol sell_vol
