@@ -4,7 +4,7 @@
 
 Real-time factor stack for **quantitative trading**: Python **market data collection** (Binance Futures and spot), **33 C++ operator kernels** (`fe_ops`, pybind11), and a **DAG streaming runtime** (`fe_runtime`) that evaluates compiled factor graphs bar-by-bar with minimal Python overhead in the hot path.
 
-**123 factors** across two groups: **70 kline-based** (`binance_perp`) and **53 trades-based** (`binance_perp_trades`).
+**173 factors** across three groups: **70 kline-based** (`binance_perp`), **53 trades-based** (`binance_perp_trades`), and **50 spot + funding cross-market** (`binance_perp_spot_funding`).
 
 For a reading-order tour, see [`docs/TUTORIAL.md`](docs/TUTORIAL.md). For the dataflow architecture, see [`dataflow/README.md`](dataflow/README.md). Recent operational design notes live under [`docs/20260523`](docs/20260523), [`docs/20260524`](docs/20260524), [`docs/20260525`](docs/20260525), [`docs/20260526`](docs/20260526), and [`docs/20260528`](docs/20260528).
 
@@ -78,7 +78,7 @@ Trades engines also support `trade_time_mode="exchange_time"` for trades-only li
 | **`dataflow/audit/`** | Optional aggregate audit logging: ClockDriver aggregate bars → async JSONL writer with flush and rotation controls. |
 | **`factorengine.Engine`** | `exchange`, `data_source`, `factor_group` as **str or list**; **`update_symbols`**, **`get_factor_outputs`**, **`get_ready_factor_outputs`**, **`get_symbol_status`**, **`get_data`**, **stats** accessors. |
 | **`fe_ops` / `fe_runtime`** | Batch kernels + DAG streaming; **`BarData`** includes **`vwap`, `buy_vol`, `sell_vol`**; `add_input` supports those names. |
-| **`factorengine/factors/`** | `FactorRegistry`, `@register_factor` — **`binance_perp`** (70 kline factors), **`binance_perp_trades`** (53 trades factors). |
+| **`factorengine/factors/`** | `FactorRegistry`, `@register_factor` — **`binance_perp`** (70 kline factors), **`binance_perp_trades`** (53 trades factors), **`binance_perp_spot_funding`** (50 spot + funding factors). |
 
 Design references: [`docs/20260504/binance_dataflow_design.md`](docs/20260504/binance_dataflow_design.md), [`docs/20260505/trades_aggfeatures_plan.md`](docs/20260505/trades_aggfeatures_plan.md), [`docs/20260523/dynamic_symbol_list_design.md`](docs/20260523/dynamic_symbol_list_design.md), [`docs/20260525/dynamic_symbol_end_to_end_flow.md`](docs/20260525/dynamic_symbol_end_to_end_flow.md), [`docs/20260526/exchange_time_trades_aggregation_allowed_lateness.md`](docs/20260526/exchange_time_trades_aggregation_allowed_lateness.md), [`docs/20260528/exchange_time_engine_tutorial.md`](docs/20260528/exchange_time_engine_tutorial.md).
 
@@ -376,8 +376,9 @@ FactorEngine/
 │   ├── engine.py                 # Engine (exchange, data_source, factor_group)
 │   ├── factors/
 │   │   ├── registry.py           # FactorRegistry, @register_factor
-│   │   ├── binance_perp/             # 70 kline-based factors
-│   │   └── binance_perp_trades/      # 53 trades-based factors
+│   │   ├── binance_perp/              # 70 kline-based factors
+│   │   ├── binance_perp_trades/       # 53 trades-based factors
+│   │   └── binance_perp_spot_funding/ # 50 spot + funding cross-market factors
 ├── native/                       # CMake: fe_ops + fe_runtime
 └── tests/
     ├── audit/

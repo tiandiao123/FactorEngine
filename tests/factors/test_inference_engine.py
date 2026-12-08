@@ -15,7 +15,7 @@ from factorengine.factors import FactorRegistry
 
 N = 500
 SYMBOLS = ["BTC-USDT", "ETH-USDT"]
-NUM_FACTORS = 123  # total: 70 kline (binance_perp) + 53 trades (binance_perp_trades)
+NUM_FACTORS = 173  # 70 kline + 53 trades + 50 spot/funding
 NUM_KLINE_FACTORS = 70
 
 
