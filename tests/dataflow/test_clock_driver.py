@@ -279,3 +279,54 @@ class TestClockDriverQueue:
         cd._flush_and_aggregate()
 
         assert events == [10_000]
+
+    def test_funding_worker_in_tuple_and_structured_payloads(self):
+        bars = {
+            "BTC-USDT": np.array([10_000, 100, 101, 99, 100.5, 3.0, np.nan, np.nan])
+        }
+        spot = {"BTC-USDT": {"close": 100.4, "spot_px_scale": 1}}
+        funding = {
+            "BTC-USDT": {
+                "funding_rate": 0.0001,
+                "funding_interval_hours": 8.0,
+                "funding_rate_8h": 0.0001,
+            }
+        }
+
+        # Tuple payload (4-tuple when funding is present)
+        q1 = queue.Queue(maxsize=8)
+        cd1 = ClockDriver(freq_seconds=1.0, bar_queue=q1)
+        cd1.register("kline", FakeWorker(data=bars))
+        cd1.register("spot", FakeWorker(data=spot))
+        cd1.register("funding", FakeWorker(data=funding))
+        cd1._flush_and_aggregate()
+
+        p1 = q1.get_nowait()
+        assert isinstance(p1, tuple) and len(p1) == 4
+        assert p1[2] == spot
+        assert p1[3] == funding
+
+        # Structured payload includes "funding" key
+        q2 = queue.Queue(maxsize=8)
+        cd2 = ClockDriver(freq_seconds=1.0, bar_queue=q2, structured_payload=True)
+        cd2.register("kline", FakeWorker(data=bars))
+        cd2.register("spot", FakeWorker(data=spot))
+        cd2.register("funding", FakeWorker(data=funding))
+        cd2._flush_and_aggregate()
+
+        p2 = q2.get_nowait()
+        assert p2["type"] == "bars"
+        assert p2["spot"] == spot
+        assert p2["funding"] == funding
+
+    def test_funding_worker_not_flushed_when_exchange_time_trades_not_ready(self):
+        q = queue.Queue(maxsize=8)
+        funding_worker = FakeWorker(data={"BTC-USDT": {"funding_rate": 0.0001}})
+        cd = ClockDriver(freq_seconds=1.0, bar_queue=q)
+        cd.register("trades", NowAwareWorker(data=None))
+        cd.register("funding", funding_worker)
+
+        cd._flush_and_aggregate()
+
+        assert funding_worker.flush_count == 0
+        assert q.qsize() == 0

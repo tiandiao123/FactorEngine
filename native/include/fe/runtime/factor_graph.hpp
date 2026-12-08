@@ -34,6 +34,11 @@ enum class Op {
     // Inputs
     INPUT_CLOSE, INPUT_VOLUME, INPUT_OPEN, INPUT_HIGH, INPUT_LOW, INPUT_RET,
     INPUT_VWAP, INPUT_BUY_VOL, INPUT_SELL_VOL,
+    INPUT_SPOT_OPEN, INPUT_SPOT_HIGH, INPUT_SPOT_LOW, INPUT_SPOT_CLOSE,
+    INPUT_SPOT_VOLUME, INPUT_SPOT_QUOTE_VOLUME, INPUT_SPOT_TRADE_COUNT,
+    INPUT_SPOT_TAKER_BUY_VOLUME, INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME,
+    INPUT_SPOT_RET, INPUT_SPOT_PX_SCALE,
+    INPUT_FUNDING_RATE, INPUT_FUNDING_INTERVAL_HOURS, INPUT_FUNDING_RATE_8H,
 
     // P0 unary (stateless)
     NEG, ABS, LOG, SQR, INV, SIGN, TANH, SLOG1P, SQRT, SIGN_SQRT,
@@ -146,9 +151,26 @@ public:
         else if (feature == "vwap")    node.op = Op::INPUT_VWAP;
         else if (feature == "buy_vol") node.op = Op::INPUT_BUY_VOL;
         else if (feature == "sell_vol")node.op = Op::INPUT_SELL_VOL;
+        else if (feature == "spot_open") node.op = Op::INPUT_SPOT_OPEN;
+        else if (feature == "spot_high") node.op = Op::INPUT_SPOT_HIGH;
+        else if (feature == "spot_low") node.op = Op::INPUT_SPOT_LOW;
+        else if (feature == "spot_close") node.op = Op::INPUT_SPOT_CLOSE;
+        else if (feature == "spot_volume") node.op = Op::INPUT_SPOT_VOLUME;
+        else if (feature == "spot_quote_volume") node.op = Op::INPUT_SPOT_QUOTE_VOLUME;
+        else if (feature == "spot_trade_count") node.op = Op::INPUT_SPOT_TRADE_COUNT;
+        else if (feature == "spot_taker_buy_volume") node.op = Op::INPUT_SPOT_TAKER_BUY_VOLUME;
+        else if (feature == "spot_taker_buy_quote_volume") node.op = Op::INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME;
+        else if (feature == "spot_ret") node.op = Op::INPUT_SPOT_RET;
+        else if (feature == "spot_px_scale") node.op = Op::INPUT_SPOT_PX_SCALE;
+        else if (feature == "funding_rate") node.op = Op::INPUT_FUNDING_RATE;
+        else if (feature == "funding_interval_hours") node.op = Op::INPUT_FUNDING_INTERVAL_HOURS;
+        else if (feature == "funding_rate_8h") node.op = Op::INPUT_FUNDING_RATE_8H;
         else throw std::invalid_argument(
             "Unknown input feature: \"" + feature + "\". "
-            "Supported: close, volume, open, high, low, ret, vwap, buy_vol, sell_vol");
+            "Supported: close, volume, open, high, low, ret, vwap, buy_vol, sell_vol, "
+            "spot_open, spot_high, spot_low, spot_close, spot_volume, spot_quote_volume, "
+            "spot_trade_count, spot_taker_buy_volume, spot_taker_buy_quote_volume, "
+            "spot_ret, spot_px_scale, funding_rate, funding_interval_hours, funding_rate_8h");
         nodes_.push_back(std::move(node));
         return static_cast<int>(nodes_.size()) - 1;
     }
@@ -252,7 +274,17 @@ public:
                   FeFloat open = kNaN, FeFloat high = kNaN,
                   FeFloat low = kNaN, FeFloat ret = kNaN,
                   FeFloat vwap = kNaN, FeFloat buy_vol = kNaN,
-                  FeFloat sell_vol = kNaN) {
+                  FeFloat sell_vol = kNaN,
+                  FeFloat spot_open = kNaN, FeFloat spot_high = kNaN,
+                  FeFloat spot_low = kNaN, FeFloat spot_close = kNaN,
+                  FeFloat spot_volume = kNaN, FeFloat spot_quote_volume = kNaN,
+                  FeFloat spot_trade_count = kNaN,
+                  FeFloat spot_taker_buy_volume = kNaN,
+                  FeFloat spot_taker_buy_quote_volume = kNaN,
+                  FeFloat spot_ret = kNaN, FeFloat spot_px_scale = kNaN,
+                  FeFloat funding_rate = kNaN,
+                  FeFloat funding_interval_hours = kNaN,
+                  FeFloat funding_rate_8h = kNaN) {
         assert(compiled_ && "Must call compile() before push_bar()");
         int n = static_cast<int>(nodes_.size());
 
@@ -272,6 +304,20 @@ public:
             case Op::INPUT_VWAP:    values_[i] = vwap;     break;
             case Op::INPUT_BUY_VOL: values_[i] = buy_vol;  break;
             case Op::INPUT_SELL_VOL:values_[i] = sell_vol;  break;
+            case Op::INPUT_SPOT_OPEN: values_[i] = spot_open; break;
+            case Op::INPUT_SPOT_HIGH: values_[i] = spot_high; break;
+            case Op::INPUT_SPOT_LOW: values_[i] = spot_low; break;
+            case Op::INPUT_SPOT_CLOSE: values_[i] = spot_close; break;
+            case Op::INPUT_SPOT_VOLUME: values_[i] = spot_volume; break;
+            case Op::INPUT_SPOT_QUOTE_VOLUME: values_[i] = spot_quote_volume; break;
+            case Op::INPUT_SPOT_TRADE_COUNT: values_[i] = spot_trade_count; break;
+            case Op::INPUT_SPOT_TAKER_BUY_VOLUME: values_[i] = spot_taker_buy_volume; break;
+            case Op::INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME: values_[i] = spot_taker_buy_quote_volume; break;
+            case Op::INPUT_SPOT_RET: values_[i] = spot_ret; break;
+            case Op::INPUT_SPOT_PX_SCALE: values_[i] = spot_px_scale; break;
+            case Op::INPUT_FUNDING_RATE: values_[i] = funding_rate; break;
+            case Op::INPUT_FUNDING_INTERVAL_HOURS: values_[i] = funding_interval_hours; break;
+            case Op::INPUT_FUNDING_RATE_8H: values_[i] = funding_rate_8h; break;
 
             // ── P0 unary — direct calls to fe::ops scalar functions ──
             case Op::NEG:    values_[i] = fe::ops::neg(a);     break;
@@ -405,6 +451,20 @@ private:
         case Op::INPUT_VWAP:    return "INPUT_VWAP";
         case Op::INPUT_BUY_VOL: return "INPUT_BUY_VOL";
         case Op::INPUT_SELL_VOL:return "INPUT_SELL_VOL";
+        case Op::INPUT_SPOT_OPEN: return "INPUT_SPOT_OPEN";
+        case Op::INPUT_SPOT_HIGH: return "INPUT_SPOT_HIGH";
+        case Op::INPUT_SPOT_LOW: return "INPUT_SPOT_LOW";
+        case Op::INPUT_SPOT_CLOSE: return "INPUT_SPOT_CLOSE";
+        case Op::INPUT_SPOT_VOLUME: return "INPUT_SPOT_VOLUME";
+        case Op::INPUT_SPOT_QUOTE_VOLUME: return "INPUT_SPOT_QUOTE_VOLUME";
+        case Op::INPUT_SPOT_TRADE_COUNT: return "INPUT_SPOT_TRADE_COUNT";
+        case Op::INPUT_SPOT_TAKER_BUY_VOLUME: return "INPUT_SPOT_TAKER_BUY_VOLUME";
+        case Op::INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME: return "INPUT_SPOT_TAKER_BUY_QUOTE_VOLUME";
+        case Op::INPUT_SPOT_RET: return "INPUT_SPOT_RET";
+        case Op::INPUT_SPOT_PX_SCALE: return "INPUT_SPOT_PX_SCALE";
+        case Op::INPUT_FUNDING_RATE: return "INPUT_FUNDING_RATE";
+        case Op::INPUT_FUNDING_INTERVAL_HOURS: return "INPUT_FUNDING_INTERVAL_HOURS";
+        case Op::INPUT_FUNDING_RATE_8H: return "INPUT_FUNDING_RATE_8H";
         case Op::NEG:     return "NEG";
         case Op::ABS:     return "ABS";
         case Op::LOG:     return "LOG";

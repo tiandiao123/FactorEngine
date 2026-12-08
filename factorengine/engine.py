@@ -7,8 +7,10 @@ get_factor_outputs() for pulling snapshots.
 Architecture (v4 — ClockDriver unified flush):
 
     [dataflow thread(s)]  — each worker collects data independently
-        okx-kline  → KlineWorker   (WS → adapter → publisher buffer)
-        okx-trades → TradesWorker  (WS → per-symbol accumulators)
+        binance-kline   → BinanceKlineWorker      (WS → adapter → publisher buffer)
+        binance-trades  → BinanceTradesWorker     (WS → per-symbol accumulators)
+        binance-spot    → BinanceSpotTradesWorker (spot aggTrade, keyed by perp)
+        binance-funding → BinanceFundingWorker    (!markPrice@arr@1s, state + 8h norm)
 
     [clock-driver thread]  — unified flush & aggregation
         ClockDriver(freq=5s)
@@ -32,30 +34,18 @@ data_source modes:
 In all live modes with factor_group, ClockDriver is the single component
 that pushes aggregated data to bar_queue.  Workers never touch bar_queue.
 
-Usage (live with kline + trades factors — OKX):
-    engine = Engine(symbols=["BTC-USDT-SWAP"], mode="live", data_freq="5s",
-                    factor_group=["okx_perp", "okx_perp_trades"],
-                    num_threads=4, data_source="kline_trades")
-    engine.start()
-    time.sleep(30)
-    factors = engine.get_factor_outputs()
-    engine.stop()
-
 Usage (live trades-only — Binance Futures):
     engine = Engine(symbols=["BTC-USDT", "ETH-USDT"], mode="live",
-                    exchange="binance", data_freq="1s",
-                    factor_group="okx_perp_trades", data_source="trades",
+                    data_freq="1s",
+                    factor_group="binance_perp_trades", data_source="trades",
                     num_threads=4)
     engine.start()
 
-Usage (simulation with factors):
-    engine = Engine(symbols=["BTC-USDT-SWAP"], mode="simulation", sim_seed=42,
-                    factor_group="okx_perp", num_threads=4)
+Usage (live kline — Binance Futures, 1m or slower):
+    engine = Engine(symbols=["BTC-USDT", "ETH-USDT"], mode="live",
+                    data_freq="1m", data_source="kline",
+                    factor_group="binance_perp", num_threads=4)
     engine.start()
-    time.sleep(10)
-    factors  = engine.get_factor_outputs()
-    snapshot = engine.get_data()
-    engine.stop()
 """
 
 import logging
@@ -68,7 +58,6 @@ from collections import deque
 import numpy as np
 
 from dataflow.audit.config import AuditConfig
-from dataflow.okx.common import resolve_bar_channel
 
 logger = logging.getLogger(__name__)
 
@@ -88,18 +77,16 @@ class Engine:
     """Top-level entry point. Owns the dataflow manager and shared bar cache."""
 
     _VALID_DATA_SOURCES = ("kline", "trades", "kline_trades")
-    _VALID_EXCHANGES = ("okx", "binance")
+    _VALID_EXCHANGES = ("binance",)
     _VALID_TRADE_TIME_MODES = ("receive_time", "exchange_time")
 
     def __init__(
         self,
         symbols: list[str],
-        data_freq: str = "5s",
+        data_freq: str = "1m",
         pull_interval: str = "10s",
         bar_window_length: int = 1000,
         mode: str = "live",
-        sim_bar_interval: float | None = None,
-        sim_seed: int | None = None,
         factor_group: str | list[str] | None = None,
         num_threads: int = 4,
         signal_buffer_size: int = 3,
@@ -107,7 +94,7 @@ class Engine:
         bar_queue_timeout: float = 0.5,
         enable_debug_cache: bool = True,
         data_source: str = "kline",
-        exchange: str = "okx",
+        exchange: str = "binance",
         testnet: bool = False,
         audit_config: AuditConfig | None = None,
         enable_dynamic_symbols: bool = False,
@@ -180,12 +167,13 @@ class Engine:
         self._factor_registry = None
         self._signal_deque: deque[dict] = deque(maxlen=signal_buffer_size)
         self._prev_closes: dict[str, float] = {}
+        self._prev_spot_closes: dict[str, float] = {}
         self._bars_pushed = 0
         self._last_bar_debug: dict | None = None
         self._last_symbol_diff = None
 
         if enable_dynamic_symbols:
-            from dataflow.symbols import SymbolManager
+            from dataflow.universe import SymbolManager
 
             self._symbol_manager = SymbolManager(
                 symbols,
@@ -209,102 +197,65 @@ class Engine:
         self._debug_cache = None
         self._kline_worker = None
         self._trades_worker = None
+        self._spot_worker = None
+        self._funding_worker = None
         self._clock_driver = None
-        self._dataflow = None
 
-        if mode == "live":
-            self._init_live(data_source, symbols, enable_debug_cache)
-        elif mode == "simulation":
-            from dataflow.simulation.manager import SimDataflowManager
-            self._dataflow = SimDataflowManager(
-                symbols=symbols,
-                bar_interval_seconds=sim_bar_interval if sim_bar_interval is not None else 1.0,
-                bar_window_length=bar_window_length,
-                seed=sim_seed,
-                bar_queue=self._bar_queue,
-            )
-            logger.info(
-                "Simulation mode: %d symbols, bar_interval=%.2fs, seed=%s",
-                len(symbols),
-                sim_bar_interval if sim_bar_interval is not None else 1.0,
-                sim_seed,
-            )
-        else:
-            raise ValueError(f"Unknown mode: {mode!r}. Use 'live' or 'simulation'.")
+        if mode != "live":
+            raise ValueError(f"Unknown mode: {mode!r}. Use 'live'.")
+        self._init_live(data_source, symbols, enable_debug_cache)
 
     def _init_live(self, data_source: str, symbols: list[str], enable_debug_cache: bool):
         """Wire up live mode workers and ClockDriver."""
-        from dataflow.cache import BarCache
-
-        exchange = self._exchange
+        from dataflow.aggregators.cache import BarCache
 
         # Binance Futures does not support kline below 1m.
-        if exchange == "binance" and data_source in ("kline", "kline_trades"):
-            if self.data_freq_seconds < 60:
-                raise ValueError(
-                    f"Binance Futures does not support kline below 1m. "
-                    f"Use data_source='trades' for {self.data_freq} frequency."
-                )
+        if data_source in ("kline", "kline_trades") and self.data_freq_seconds < 60:
+            raise ValueError(
+                f"Binance Futures does not support kline below 1m. "
+                f"Use data_source='trades' for {self.data_freq} frequency."
+            )
 
-        if exchange == "okx":
-            bar_channel, _ = resolve_bar_channel(self.data_freq_seconds)
-            logger.info(
-                "Live mode [OKX]: data_freq=%s (%ds) → channel=%s, "
-                "factors=%s, data_source=%s",
-                self.data_freq, self.data_freq_seconds, bar_channel,
-                self._factor_group or "none", data_source,
-            )
-        else:
-            logger.info(
-                "Live mode [%s]: data_freq=%s (%ds), factors=%s, data_source=%s",
-                exchange.upper(), self.data_freq, self.data_freq_seconds,
-                self._factor_group or "none", data_source,
-            )
+        logger.info(
+            "Live mode [BINANCE]: data_freq=%s (%ds), factors=%s, data_source=%s",
+            self.data_freq, self.data_freq_seconds,
+            self._factor_group or "none", data_source,
+        )
 
         if enable_debug_cache:
             self._debug_cache = BarCache(window_length=self.bar_window_length)
 
-        # ── Create workers based on data_source + exchange ──
+        # ── Create Binance workers based on data_source ──
         if data_source in ("kline", "kline_trades"):
-            if exchange == "okx":
-                from dataflow.okx.kline.worker import KlineWorker
+            from dataflow.feeds.futures_kline.worker import BinanceKlineWorker
 
-                self._kline_worker = KlineWorker(
-                    symbols=symbols,
-                    freq_seconds=self.data_freq_seconds,
-                    debug_cache=self._debug_cache,
-                )
-            elif exchange == "binance":
-                from dataflow.binance.kline.worker import BinanceKlineWorker
-
-                self._kline_worker = BinanceKlineWorker(
-                    symbols=symbols,
-                    freq_seconds=self.data_freq_seconds,
-                    debug_cache=self._debug_cache,
-                    testnet=self._testnet,
-                )
+            self._kline_worker = BinanceKlineWorker(
+                symbols=symbols,
+                freq_seconds=self.data_freq_seconds,
+                debug_cache=self._debug_cache,
+                testnet=self._testnet,
+            )
 
         if data_source in ("trades", "kline_trades"):
-            if exchange == "okx":
-                from dataflow.okx.trades.worker import TradesWorker
+            from dataflow.feeds.futures_trades.worker import BinanceTradesWorker
 
-                self._trades_worker = TradesWorker(
-                    symbols=symbols,
-                    trade_time_mode=self._trade_time_mode,
-                    allowed_lateness_ms=self._allowed_lateness_ms,
-                    freq_seconds=self.data_freq_seconds,
-                )
-            elif exchange == "binance":
-                from dataflow.binance.trades.worker import BinanceTradesWorker
-
-                self._trades_worker = BinanceTradesWorker(
-                    symbols=symbols,
-                    testnet=self._testnet,
-                    trade_time_mode=self._trade_time_mode,
-                    allowed_lateness_ms=self._allowed_lateness_ms,
-                    freq_seconds=self.data_freq_seconds,
-                )
+            self._trades_worker = BinanceTradesWorker(
+                symbols=symbols,
+                testnet=self._testnet,
+                trade_time_mode=self._trade_time_mode,
+                allowed_lateness_ms=self._allowed_lateness_ms,
+                freq_seconds=self.data_freq_seconds,
+            )
             self._trades_worker.set_freq(self.data_freq_seconds)
+
+        from dataflow.feeds.spot_trades.worker import BinanceSpotTradesWorker
+        from dataflow.feeds.futures_funding.worker import BinanceFundingWorker
+
+        self._spot_worker = BinanceSpotTradesWorker(symbols=symbols)
+        self._funding_worker = BinanceFundingWorker(
+            symbols=symbols,
+            testnet=self._testnet,
+        )
 
         # ── ClockDriver: unified flush & aggregation ──
         if self._bar_queue is not None or self._audit is not None:
@@ -330,6 +281,10 @@ class Engine:
                 self._clock_driver.register("kline", self._kline_worker)
             if self._trades_worker is not None:
                 self._clock_driver.register("trades", self._trades_worker)
+            if self._spot_worker is not None:
+                self._clock_driver.register("spot", self._spot_worker)
+            if self._funding_worker is not None:
+                self._clock_driver.register("funding", self._funding_worker)
         else:
             logger.info(
                 "Live mode without factor_group/audit: ClockDriver not created "
@@ -424,9 +379,59 @@ class Engine:
                         buy_vol = trades.get("buy_vol", nan)
                         sell_vol = trades.get("sell_vol", nan)
 
+                spot_open = spot_high = spot_low = spot_close = nan
+                spot_volume = spot_quote_volume = nan
+                spot_trade_count = nan
+                spot_taker_buy_volume = spot_taker_buy_quote_volume = nan
+                spot_ret = nan
+                spot_px_scale = nan
+                round_spot = payload_meta.get("spot")
+                if round_spot:
+                    spot = round_spot.get(sym)
+                    if spot:
+                        spot_open = float(spot.get("open", nan))
+                        spot_high = float(spot.get("high", nan))
+                        spot_low = float(spot.get("low", nan))
+                        spot_close = float(spot.get("close", nan))
+                        spot_volume = float(spot.get("volume", nan))
+                        spot_quote_volume = float(spot.get("quote_volume", nan))
+                        spot_trade_count = float(spot.get("trade_count", nan))
+                        spot_taker_buy_volume = float(spot.get("buy_vol", nan))
+                        spot_taker_buy_quote_volume = float(
+                            spot.get("taker_buy_quote_volume", nan)
+                        )
+                        spot_px_scale = float(spot.get("spot_px_scale", nan))
+                        prev_spot = self._prev_spot_closes.get(sym, spot_close)
+                        if spot_close != spot_close or prev_spot != prev_spot:
+                            spot_ret = 0.0
+                        elif prev_spot != 0:
+                            spot_ret = spot_close / prev_spot - 1.0
+                        else:
+                            spot_ret = 0.0
+                        if spot_close == spot_close:
+                            self._prev_spot_closes[sym] = spot_close
+
+                funding_rate = nan
+                funding_interval_hours = nan
+                funding_rate_8h = nan
+                round_funding = payload_meta.get("funding")
+                if round_funding:
+                    funding = round_funding.get(sym)
+                    if funding:
+                        funding_rate = float(funding.get("funding_rate", nan))
+                        funding_interval_hours = float(
+                            funding.get("funding_interval_hours", nan)
+                        )
+                        funding_rate_8h = float(funding.get("funding_rate_8h", nan))
+
                 batch[sym] = rt.BarData(
                     close, volume, open_, high, low, ret,
                     vwap, buy_vol, sell_vol,
+                    spot_open, spot_high, spot_low, spot_close,
+                    spot_volume, spot_quote_volume, spot_trade_count,
+                    spot_taker_buy_volume, spot_taker_buy_quote_volume,
+                    spot_ret, spot_px_scale,
+                    funding_rate, funding_interval_hours, funding_rate_8h,
                 )
 
             self._inference.push_bars(batch)
@@ -440,6 +445,17 @@ class Engine:
                         "open": bd.open, "high": bd.high, "low": bd.low,
                         "close": bd.close, "volume": bd.volume, "ret": bd.ret,
                         "vwap": bd.vwap, "buy_vol": bd.buy_vol, "sell_vol": bd.sell_vol,
+                        "spot_open": bd.spot_open, "spot_high": bd.spot_high,
+                        "spot_low": bd.spot_low, "spot_close": bd.spot_close,
+                        "spot_volume": bd.spot_volume,
+                        "spot_quote_volume": bd.spot_quote_volume,
+                        "spot_trade_count": bd.spot_trade_count,
+                        "spot_taker_buy_volume": bd.spot_taker_buy_volume,
+                        "spot_taker_buy_quote_volume": bd.spot_taker_buy_quote_volume,
+                        "spot_ret": bd.spot_ret, "spot_px_scale": bd.spot_px_scale,
+                        "funding_rate": bd.funding_rate,
+                        "funding_interval_hours": bd.funding_interval_hours,
+                        "funding_rate_8h": bd.funding_rate_8h,
                     }
                     for sym, bd in batch.items()
                 },
@@ -488,9 +504,21 @@ class Engine:
                     if payload.get("active_symbols") is not None
                     else None
                 ),
+                "spot": payload.get("spot"),
+                "funding": payload.get("funding"),
             }
             return payload.get("bars", {}), payload.get("trades"), meta
         if isinstance(payload, tuple):
+            if len(payload) == 4:
+                round_bars, round_trades, round_spot, round_funding = payload
+                return (
+                    round_bars,
+                    round_trades,
+                    {"spot": round_spot, "funding": round_funding},
+                )
+            if len(payload) == 3:
+                round_bars, round_trades, round_spot = payload
+                return round_bars, round_trades, {"spot": round_spot}
             round_bars, round_trades = payload
             return round_bars, round_trades, {}
         return payload, None, {}
@@ -515,6 +543,7 @@ class Engine:
             ):
                 self._inference.remove_symbol(sym)
             self._prev_closes.pop(sym, None)
+            self._prev_spot_closes.pop(sym, None)
 
         for sym in sorted(diff.added):
             if (
@@ -597,6 +626,10 @@ class Engine:
 
         if self._trades_worker is not None and hasattr(self._trades_worker, "apply_symbol_diff"):
             self._trades_worker.apply_symbol_diff(diff)
+        if self._spot_worker is not None and hasattr(self._spot_worker, "apply_symbol_diff"):
+            self._spot_worker.apply_symbol_diff(diff)
+        if self._funding_worker is not None and hasattr(self._funding_worker, "apply_symbol_diff"):
+            self._funding_worker.apply_symbol_diff(diff)
 
         self._write_symbol_diff_audit(diff, effective_from_ts_ms)
 
@@ -758,15 +791,16 @@ class Engine:
             )
             self._runtime_thread.start()
 
-        if self.mode == "live":
-            if self._trades_worker is not None:
-                self._trades_worker.start()
-            if self._kline_worker is not None:
-                self._kline_worker.start()
-            if self._clock_driver is not None:
-                self._clock_driver.start()
-        elif self._dataflow is not None:
-            self._dataflow.start()
+        if self._trades_worker is not None:
+            self._trades_worker.start()
+        if self._spot_worker is not None:
+            self._spot_worker.start()
+        if self._funding_worker is not None:
+            self._funding_worker.start()
+        if self._kline_worker is not None:
+            self._kline_worker.start()
+        if self._clock_driver is not None:
+            self._clock_driver.start()
 
         logger.info(
             "Engine started: mode=%s, exchange=%s, %d symbols, data_freq=%s (%ds), "
@@ -784,15 +818,16 @@ class Engine:
             self._symbol_refresh_thread.join(timeout=5)
             self._symbol_refresh_thread = None
 
-        if self.mode == "live":
-            if self._clock_driver is not None:
-                self._clock_driver.stop()
-            if self._kline_worker is not None:
-                self._kline_worker.stop()
-            if self._trades_worker is not None:
-                self._trades_worker.stop()
-        elif self._dataflow is not None:
-            self._dataflow.stop()
+        if self._clock_driver is not None:
+            self._clock_driver.stop()
+        if self._kline_worker is not None:
+            self._kline_worker.stop()
+        if self._funding_worker is not None:
+            self._funding_worker.stop()
+        if self._spot_worker is not None:
+            self._spot_worker.stop()
+        if self._trades_worker is not None:
+            self._trades_worker.stop()
 
         if self._runtime_thread is not None:
             self._stop_event.set()
@@ -803,30 +838,21 @@ class Engine:
         logger.info("Engine stopped")
 
     def get_data(self, symbols: list[str] | None = None) -> dict[str, np.ndarray]:
-        """Get a snapshot of the bar cache (debug / monitoring only).
-
-        In live mode this reads from the optional debug cache.
-        In simulation mode this reads from the SimDataflowManager bar cache.
+        """Get a snapshot of the debug bar cache.
 
         Returns:
             {symbol: ndarray of shape (N, 8)} where columns are
             [ts, open, high, low, close, vol, vol_ccy, vol_ccy_quote].
         """
-        if self.mode == "live":
-            if self._debug_cache is None:
-                return {}
-            return self._debug_cache.snapshot(symbols)
-        if self._dataflow is not None:
-            return self._dataflow.get_bar_snapshot(symbols)
-        return {}
+        if self._debug_cache is None:
+            return {}
+        return self._debug_cache.snapshot(symbols)
 
     @property
     def bar_count(self) -> int:
-        """Total number of bars produced by the dataflow layer."""
+        """Total number of bars produced by the kline worker."""
         if self._kline_worker is not None:
             return self._kline_worker.bar_count
-        if self._dataflow is not None:
-            return self._dataflow.bar_count
         return 0
 
     @property
@@ -841,7 +867,7 @@ class Engine:
 
     @property
     def kline_stats(self) -> dict[str, int]:
-        """Live kline worker statistics (empty dict in simulation mode)."""
+        """Live kline worker statistics (empty dict if kline is not active)."""
         if self._kline_worker is not None:
             return self._kline_worker.stats()
         return {}
@@ -851,6 +877,20 @@ class Engine:
         """Live trades worker statistics (empty dict if not active)."""
         if self._trades_worker is not None:
             return self._trades_worker.stats()
+        return {}
+
+    @property
+    def spot_stats(self) -> dict[str, int]:
+        """Live spot worker statistics (empty dict if not active)."""
+        if self._spot_worker is not None:
+            return self._spot_worker.stats()
+        return {}
+
+    @property
+    def funding_stats(self) -> dict[str, int]:
+        """Live funding worker statistics (empty dict if not active)."""
+        if self._funding_worker is not None:
+            return self._funding_worker.stats()
         return {}
 
     @property

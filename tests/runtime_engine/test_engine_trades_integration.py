@@ -5,7 +5,6 @@ Covers:
   - data_source="kline" backward compatibility
   - _runtime_loop correctly unpacks (round_bars, round_trades) tuples
   - _runtime_loop builds BarData with trades fields (vwap, buy_vol, sell_vol)
-  - TradesWorker.flush() returns correct payloads (no bar_queue)
   - ClockDriver aggregation logic
   - Engine wiring: ClockDriver registered for all live modes
   - Multi-group factor loading
@@ -13,7 +12,6 @@ Covers:
 Usage:
     pytest tests/runtime_engine/test_engine_trades_integration.py -v
 """
-import math
 import queue
 import threading
 import time
@@ -35,8 +33,7 @@ class TestDataSourceParam:
     def test_default_is_kline(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
         )
         assert engine.data_source == "kline"
         engine.stop()
@@ -45,8 +42,7 @@ class TestDataSourceParam:
         for ds in ("kline", "trades", "kline_trades"):
             engine = Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 data_source=ds,
             )
             assert engine.data_source == ds
@@ -56,8 +52,7 @@ class TestDataSourceParam:
         with pytest.raises(ValueError, match="Invalid data_source"):
             Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 data_source="orderbook",
             )
 
@@ -65,8 +60,7 @@ class TestDataSourceParam:
         with pytest.raises(ValueError, match="Invalid trade_time_mode"):
             Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 trade_time_mode="event_time",
             )
 
@@ -74,8 +68,7 @@ class TestDataSourceParam:
         with pytest.raises(ValueError, match="allowed_lateness_ms"):
             Engine(
                 symbols=["BTC-USDT-SWAP"],
-                mode="simulation",
-                sim_seed=42,
+                mode="live",
                 allowed_lateness_ms=-1,
             )
 
@@ -86,46 +79,25 @@ class TestDataSourceParam:
                 mode="live",
                 data_source="kline_trades",
                 trade_time_mode="exchange_time",
-                factor_group=["okx_perp", "okx_perp_trades"],
+                factor_group=["binance_perp", "binance_perp_trades"],
             )
-
-    def test_kline_backward_compat(self):
-        """data_source='kline' should behave exactly like before."""
-        engine = Engine(
-            symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_bar_interval=0.01,
-            sim_seed=42,
-            factor_group="okx_perp",
-            num_threads=1,
-            data_source="kline",
-        )
-        engine.start()
-        try:
-            time.sleep(0.5)
-            factors = engine.get_factor_outputs()
-            assert "BTC-USDT-SWAP" in factors
-            assert engine.bars_pushed > 0
-        finally:
-            engine.stop()
 
     def test_trades_stats_empty_for_kline(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
             data_source="kline",
         )
         assert engine.trades_stats == {}
         engine.stop()
 
-    def test_okx_trades_exchange_time_wires_worker_config(self):
+    def test_trades_exchange_time_wires_worker_config(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
             mode="live",
             data_source="trades",
             data_freq="1s",
-            factor_group="okx_perp_trades",
+            factor_group="binance_perp_trades",
             num_threads=1,
             trade_time_mode="exchange_time",
             allowed_lateness_ms=500,
@@ -144,11 +116,10 @@ class TestDataSourceParam:
 class TestRuntimeLoopTradesUnpacking:
     """Test that _runtime_loop correctly handles the (round_bars, round_trades) tuple."""
 
-    def _make_engine_with_queue(self, factor_group="okx_perp"):
+    def _make_engine_with_queue(self, factor_group="binance_perp"):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
             factor_group=factor_group,
             num_threads=1,
             data_source="kline",
@@ -157,7 +128,7 @@ class TestRuntimeLoopTradesUnpacking:
 
     def test_tuple_payload_with_trades(self):
         """_runtime_loop should unpack (round_bars, round_trades) and pass trades fields."""
-        engine = self._make_engine_with_queue(factor_group="okx_perp_trades")
+        engine = self._make_engine_with_queue(factor_group="binance_perp_trades")
         sym = "BTC-USDT-SWAP"
 
         bar = np.array([1000.0, 100.0, 102.0, 99.0, 101.0, 5000.0, 0.0, 0.0])
@@ -228,9 +199,8 @@ class TestTradesFactorsEndToEnd:
         """Trades factors should produce non-NaN values when trades data is provided."""
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
-            factor_group="okx_perp_trades",
+            mode="live",
+            factor_group="binance_perp_trades",
             num_threads=1,
             data_source="kline_trades",
         )
@@ -288,13 +258,13 @@ class TestMultiGroupEngine:
         inference.add_symbol(sym)
 
         reg_kline = FactorRegistry()
-        reg_kline.load_group("okx_perp")
-        for fid, graph in reg_kline.build_group("okx_perp").items():
+        reg_kline.load_group("binance_perp")
+        for fid, graph in reg_kline.build_group("binance_perp").items():
             inference.add_factor(sym, fid, graph)
 
         reg_trades = FactorRegistry()
-        reg_trades.load_group("okx_perp_trades")
-        for fid, graph in reg_trades.build_group("okx_perp_trades").items():
+        reg_trades.load_group("binance_perp_trades")
+        for fid, graph in reg_trades.build_group("binance_perp_trades").items():
             inference.add_factor(sym, fid, graph)
 
         for i in range(200):
@@ -321,88 +291,14 @@ class TestMultiGroupEngine:
         """Engine(factor_group=[...]) should load both groups."""
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
-            sim_bar_interval=0.01,
-            factor_group=["okx_perp", "okx_perp_trades"],
+            mode="live",
+            factor_group=["binance_perp", "binance_perp_trades"],
             num_threads=1,
             data_source="kline",
         )
         assert any(fid.startswith("0") for fid in engine.factor_ids)
         assert any(fid.startswith("T") for fid in engine.factor_ids)
         engine.stop()
-
-
-class TestTradesWorkerFlush:
-    """Test TradesWorker.flush() returns correct payloads (no bar_queue)."""
-
-    def test_flush_returns_bar_and_trades(self):
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC", "ETH"])
-        worker.set_freq(5.0)
-
-        worker._accumulators["BTC"].update(100.0, 2.0, "buy")
-        worker._accumulators["BTC"].update(105.0, 1.0, "sell")
-        worker._accumulators["ETH"].update(3000.0, 5.0, "buy")
-
-        round_bars, round_trades = worker.flush()
-
-        assert "BTC" in round_bars
-        assert "ETH" in round_bars
-        assert "BTC" in round_trades
-        assert "ETH" in round_trades
-
-        btc_bar = round_bars["BTC"]
-        assert btc_bar.shape == (8,)
-        assert btc_bar[1] == pytest.approx(100.0)   # open
-        assert btc_bar[2] == pytest.approx(105.0)    # high
-        assert btc_bar[3] == pytest.approx(100.0)    # low
-        assert btc_bar[4] == pytest.approx(105.0)    # close (last trade)
-        assert btc_bar[5] == pytest.approx(3.0)      # volume
-
-        btc_trades = round_trades["BTC"]
-        assert btc_trades["buy_vol"] == pytest.approx(2.0)
-        assert btc_trades["sell_vol"] == pytest.approx(1.0)
-        assert btc_trades["trade_count"] == 2
-
-    def test_flush_resets_accumulators(self):
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC"])
-
-        worker._accumulators["BTC"].update(100.0, 1.0, "buy")
-        round_bars, round_trades = worker.flush()
-        assert round_trades["BTC"]["trade_count"] == 1
-
-        _, round_trades2 = worker.flush()
-        assert round_trades2["BTC"]["trade_count"] == 0
-        # vwap forward-filled from last known close (100.0)
-        assert round_trades2["BTC"]["vwap"] == 100.0
-
-    def test_flush_no_prior_close_returns_nan(self):
-        """First flush with no trades ever → vwap and OHLC should be NaN."""
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC", "ETH"])
-        round_bars, round_trades = worker.flush()
-        for sym in ("BTC", "ETH"):
-            assert round_trades[sym]["trade_count"] == 0
-            assert math.isnan(round_trades[sym]["vwap"])
-            assert math.isnan(round_trades[sym]["open"])
-            assert math.isnan(round_trades[sym]["close"])
-            bar = round_bars[sym]
-            assert math.isnan(float(bar[1]))  # open
-            assert math.isnan(float(bar[4]))  # close
-
-    def test_flush_count_increments(self):
-        from dataflow.okx.trades.worker import TradesWorker
-
-        worker = TradesWorker(symbols=["BTC"])
-        assert worker.flush_count == 0
-        worker.flush()
-        worker.flush()
-        assert worker.flush_count == 2
 
 
 class TestClockDriverAggregation:
@@ -549,9 +445,8 @@ class TestEngineTradesOnlyMode:
         verify _runtime_loop processes them correctly."""
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
-            factor_group="okx_perp_trades",
+            mode="live",
+            factor_group="binance_perp_trades",
             num_threads=1,
             data_source="kline",
         )
@@ -601,11 +496,10 @@ class TestEngineTradesOnlyMode:
 class TestClockStats:
     """Test Engine.clock_stats property."""
 
-    def test_clock_stats_empty_simulation(self):
+    def test_clock_stats_empty_without_factors(self):
         engine = Engine(
             symbols=["BTC-USDT-SWAP"],
-            mode="simulation",
-            sim_seed=42,
+            mode="live",
         )
         assert engine.clock_stats == {}
         engine.stop()

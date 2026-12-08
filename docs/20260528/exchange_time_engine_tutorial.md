@@ -52,7 +52,7 @@ engine = Engine(
     mode="live",
     data_source="trades",
     data_freq="1s",
-    factor_group="okx_perp_trades",
+    factor_group="binance_perp_trades",
     trade_time_mode="exchange_time",
     allowed_lateness_ms=1000,
 )
@@ -67,7 +67,7 @@ engine = Engine(
     mode="live",
     data_source="trades",
     data_freq="1s",
-    factor_group="okx_perp_trades",
+    factor_group="binance_perp_trades",
     trade_time_mode="exchange_time",
     allowed_lateness_ms=1000,
 )

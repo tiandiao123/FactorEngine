@@ -820,7 +820,7 @@ TS_UP_DOWN_RATIO(x, w) = Σ(xᵢ where xᵢ > 0) / Σ(|xᵢ| where xᵢ < 0)
 
 ### MACD 系列 (T0024-T0028)
 
-**注册位置**: `factorengine/factors/okx_perp_trades/factor_bank.py`
+**注册位置**: `factorengine/factors/binance_perp_trades/factor_bank.py`
 
 | ID | 名称 | 表达式 |
 |----|------|--------|
