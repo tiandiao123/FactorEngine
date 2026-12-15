@@ -89,11 +89,17 @@ class AuditWriter:
         flush_ts_ms: int | None = None,
         symbol_version: str | None = None,
         active_symbols_count: int | None = None,
+        spot: dict[str, dict] | None = None,
+        funding: dict[str, dict] | None = None,
     ) -> None:
         flush_ts = int(time.time() * 1000) if flush_ts_ms is None else flush_ts_ms
         trade_map = trades or {}
+        spot_map = spot or {}
+        funding_map = funding or {}
         for symbol, bar in bars.items():
             trade = trade_map.get(symbol, {})
+            spot_row = spot_map.get(symbol, {})
+            funding_row = funding_map.get(symbol, {})
             self.write_aggregate_bar(
                 AggregateBarEvent(
                     bucket_ts_ms=int(bar[0]),
@@ -113,6 +119,23 @@ class AuditWriter:
                     trade_count=int(trade.get("trade_count", 0) or 0),
                     symbol_version=symbol_version,
                     active_symbols_count=active_symbols_count,
+                    spot_open=_finite_or_none(spot_row.get("open")),
+                    spot_high=_finite_or_none(spot_row.get("high")),
+                    spot_low=_finite_or_none(spot_row.get("low")),
+                    spot_close=_finite_or_none(spot_row.get("close")),
+                    spot_volume=_finite_or_none(spot_row.get("volume")),
+                    spot_quote_volume=_finite_or_none(spot_row.get("quote_volume")),
+                    spot_trade_count=_finite_int_or_none(spot_row.get("trade_count")),
+                    spot_taker_buy_volume=_finite_or_none(spot_row.get("buy_vol")),
+                    spot_taker_buy_quote_volume=_finite_or_none(
+                        spot_row.get("taker_buy_quote_volume")
+                    ),
+                    spot_px_scale=_finite_or_none(spot_row.get("spot_px_scale")),
+                    funding_rate=_finite_or_none(funding_row.get("funding_rate")),
+                    funding_interval_hours=_finite_or_none(
+                        funding_row.get("funding_interval_hours")
+                    ),
+                    funding_rate_8h=_finite_or_none(funding_row.get("funding_rate_8h")),
                 )
             )
 
@@ -277,6 +300,13 @@ class AuditWriter:
             return True
         rotate_bytes = self._config.rotate_max_bytes
         return rotate_bytes > 0 and self._file_bytes >= rotate_bytes
+
+
+def _finite_int_or_none(value: Any) -> int | None:
+    number = _finite_or_none(value)
+    if number is None:
+        return None
+    return int(number)
 
 
 def _finite_or_none(value: Any) -> float | None:

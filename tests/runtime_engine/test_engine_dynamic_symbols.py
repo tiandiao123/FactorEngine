@@ -5,16 +5,15 @@ import time
 
 import numpy as np
 
-from dataflow.symbols import StaticSymbolSource, SymbolDiff, SymbolProvider
+from dataflow.universe import StaticSymbolSource, SymbolDiff, SymbolProvider
 from factorengine.engine import Engine
 
 
 def test_runtime_loop_handles_structured_bars_and_filters_active_symbols():
     engine = Engine(
         symbols=["BTC-USDT-SWAP", "ETH-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
-        factor_group="okx_perp",
+        mode="live",
+        factor_group="binance_perp",
         num_threads=1,
     )
     btc = "BTC-USDT-SWAP"
@@ -49,9 +48,8 @@ def test_runtime_loop_handles_structured_bars_and_filters_active_symbols():
 def test_runtime_loop_consumes_symbol_diff_control_message_before_next_bar():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
-        factor_group="okx_perp",
+        mode="live",
+        factor_group="binance_perp",
         num_threads=1,
     )
     sym = "BTC-USDT-SWAP"
@@ -85,9 +83,8 @@ def test_runtime_loop_consumes_symbol_diff_control_message_before_next_bar():
 def test_runtime_symbol_diff_physically_updates_cpp_runtime_symbols():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
-        factor_group="okx_perp",
+        mode="live",
+        factor_group="binance_perp",
         num_threads=1,
         enable_dynamic_symbols=True,
     )
@@ -132,9 +129,8 @@ def test_runtime_symbol_diff_physically_updates_cpp_runtime_symbols():
 def test_engine_exposes_symbol_status_and_ready_only_outputs():
     engine = Engine(
         symbols=["BTC-USDT-SWAP"],
-        mode="simulation",
-        sim_seed=42,
-        factor_group="okx_perp",
+        mode="live",
+        factor_group="binance_perp",
         num_threads=1,
     )
     sym = "BTC-USDT-SWAP"
@@ -187,31 +183,6 @@ def test_engine_update_symbols_stages_until_explicit_commit():
     engine.stop()
 
 
-def test_engine_dynamic_symbols_notify_okx_trades_worker():
-    engine = Engine(
-        symbols=["BTC-USDT-SWAP"],
-        mode="live",
-        exchange="okx",
-        data_source="trades",
-        data_freq="1s",
-        factor_group=None,
-        enable_dynamic_symbols=True,
-    )
-
-    diff = engine.update_symbols(["BTC-USDT-SWAP", "ETH-USDT-SWAP"], version="v2")
-    engine.commit_pending_symbol_diff(effective_from_ts_ms=1000)
-
-    assert diff is not None
-    assert engine.active_symbols == {"BTC-USDT-SWAP", "ETH-USDT-SWAP"}
-    assert engine.symbol_version == "v2"
-    assert engine._trades_worker.active_symbols() == {
-        "BTC-USDT-SWAP",
-        "ETH-USDT-SWAP",
-    }
-    assert engine._trades_worker._rebuild_requested.is_set()
-    engine.stop()
-
-
 def test_clockdriver_commit_enqueues_symbol_diff_after_bar_payload():
     engine = Engine(
         symbols=["BTC-USDT"],
@@ -219,7 +190,7 @@ def test_clockdriver_commit_enqueues_symbol_diff_after_bar_payload():
         exchange="binance",
         data_source="trades",
         data_freq="1s",
-        factor_group="okx_perp_trades",
+        factor_group="binance_perp_trades",
         num_threads=1,
         enable_dynamic_symbols=True,
     )

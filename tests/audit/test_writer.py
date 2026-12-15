@@ -61,6 +61,19 @@ def test_audit_writer_writes_aggregate_jsonl(tmp_path):
             "event_type": "aggregate_bar",
             "symbol_version": None,
             "active_symbols_count": None,
+            "spot_open": None,
+            "spot_high": None,
+            "spot_low": None,
+            "spot_close": None,
+            "spot_volume": None,
+            "spot_quote_volume": None,
+            "spot_trade_count": None,
+            "spot_taker_buy_volume": None,
+            "spot_taker_buy_quote_volume": None,
+            "spot_px_scale": None,
+            "funding_rate": None,
+            "funding_interval_hours": None,
+            "funding_rate_8h": None,
         }
     ]
     assert writer.stats()["written"] == 1

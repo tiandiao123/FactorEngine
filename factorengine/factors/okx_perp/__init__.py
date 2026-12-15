@@ -1,1 +1,0 @@
-"""OKX Perpetual factor builders."""

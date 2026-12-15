@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 import fe_runtime as rt
-from factorengine.factors.okx_perp_trades.factor_bank import (
+from factorengine.factors.binance_perp_trades.factor_bank import (
     build_imbalance_kurtosis,
     build_buy_vol_kurtosis,
 )

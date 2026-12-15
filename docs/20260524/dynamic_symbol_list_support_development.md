@@ -15,7 +15,7 @@ engine = Engine(
     symbols=["BTC-USDT", "ETH-USDT"],
     exchange="binance",
     data_source="trades",
-    factor_group="okx_perp_trades",
+    factor_group="binance_perp_trades",
 )
 ```
 
@@ -482,7 +482,7 @@ engine = Engine(
     exchange="binance",
     data_source="trades",
     data_freq="5s",
-    factor_group="okx_perp_trades",
+    factor_group="binance_perp_trades",
     symbol_provider=SymbolProvider(
         source=BinanceExchangeSymbolSource(),
         filters=[
